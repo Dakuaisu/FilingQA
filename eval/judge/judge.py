@@ -50,9 +50,12 @@ def judge(item: dict, answer: str, cfg: dict, tier: str, generator_model: str) -
     else:
         a = complete(prompt, cfg, tier)
     score, rationale = parse(a.text)
+    judge_family = family(a.model) if a.model else None
     return {
         "item_id": item["item_id"], "score": score, "rationale": rationale,
-        "judge_backend": a.backend, "judge_model": a.model, "judge_family": family(a.model),
+        "judge_backend": a.backend, "judge_model": a.model, "judge_model_requested": cfg[tier],
+        "judge_family": judge_family,
         "generator_model": generator_model,
-        "same_family_as_generator": family(a.model) == family(generator_model),
+        "same_family_as_generator": (judge_family == family(generator_model)
+                                     if judge_family is not None else None),
     }  # fmt: skip

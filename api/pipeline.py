@@ -92,7 +92,7 @@ def call_model(prompt_or_chunks, question, gen: dict, tier: str):
             last = e
     else:
         raise last
-    if gen[tier] not in a.model.split(","):
+    if a.model is None or gen[tier] not in a.model.split(","):
         raise claude_cli.CliError(f"served {a.model}, requested {gen[tier]}")
     return a
 

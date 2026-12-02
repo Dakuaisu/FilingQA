@@ -94,3 +94,33 @@ def test_opencode_events_give_text_and_tokens():
     assert parse_events(lines) == ('{"score": 3, "rationale": "x"}', 10, 4)
     with pytest.raises(OpencodeError):
         parse_events(['{"type": "step_start", "part": {}}'])
+
+
+def test_cli_judge_child_is_restricted_and_does_not_guess_model(monkeypatch, tmp_path):
+    import json
+    from types import SimpleNamespace
+
+    from eval.judge import opencode_cli
+
+    data = str(tmp_path / "oauth-data")
+    monkeypatch.setenv("XDG_DATA_HOME", data)
+    for secret in ("DATABASE_URL", "LANGFUSE_SECRET_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY"):
+        monkeypatch.setenv(secret, "synthetic-secret")
+
+    def fake(cmd, **kwargs):
+        assert cmd[:3] == ["opencode", "run", "--pure"]
+        env, cwd = kwargs["env"], kwargs["cwd"]
+        cfg = json.loads(env["OPENCODE_CONFIG_CONTENT"])
+        assert cfg["agent"][cfg["default_agent"]]["permission"] == {"*": "deny"}
+        assert env["HOME"] == env["XDG_CONFIG_HOME"] == cwd
+        assert env["XDG_DATA_HOME"] == data and "synthetic-secret" not in env.values()
+        return SimpleNamespace(returncode=0, stdout=json.dumps({
+            "type": "text", "part": {"text": '{"score": 5, "rationale": "Matches"}'},
+        }))  # fmt: skip
+
+    monkeypatch.setattr(opencode_cli.subprocess, "run", fake)
+    cfg = {"backend": "opencode_cli", "judge_model": "openai/gpt-6.2-sol"}
+    item = {"item_id": "id", "question": "q", "reference_answer": "r"}
+    v = judge_mod.judge(item, "a", cfg, "judge_model", "example-generator")
+    assert v["score"] == 5 and v["judge_model_requested"] == cfg["judge_model"]
+    assert v["judge_model"] is v["judge_family"] is v["same_family_as_generator"] is None
