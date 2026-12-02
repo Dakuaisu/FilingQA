@@ -103,7 +103,8 @@ def exporter():
     pk, sk = os.environ.get("LANGFUSE_PUBLIC_KEY", ""), os.environ.get("LANGFUSE_SECRET_KEY", "")
     if not (pk.strip() and sk.strip()):
         return None
-    return LangfuseExporter(os.environ.get("LANGFUSE_HOST", DEFAULT_HOST), pk.strip(), sk.strip())
+    host = os.environ.get("LANGFUSE_HOST", "").strip() or DEFAULT_HOST
+    return LangfuseExporter(host, pk.strip(), sk.strip())
 
 
 def status() -> str:

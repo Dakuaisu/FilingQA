@@ -118,6 +118,13 @@ def test_api_backend_spans_carry_cost_from_the_pricing_file(monkeypatch):
             "langfuse.observation.model.name", "langfuse.trace.name"} <= attrs  # fmt: skip
 
 
+def test_exporter_uses_default_host_when_compose_passes_blank(monkeypatch):
+    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "synthetic-public")
+    monkeypatch.setenv("LANGFUSE_SECRET_KEY", "synthetic-secret")
+    monkeypatch.setenv("LANGFUSE_HOST", "")
+    assert tracing.exporter().url == f"{tracing.DEFAULT_HOST}/api/public/otel/v1/traces"
+
+
 def test_without_keys_nothing_is_created_and_health_says_disabled(monkeypatch):
     monkeypatch.delenv("LANGFUSE_PUBLIC_KEY", raising=False)
     monkeypatch.delenv("LANGFUSE_SECRET_KEY", raising=False)
