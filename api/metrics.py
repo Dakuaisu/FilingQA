@@ -110,12 +110,7 @@ def build(runs: Path = RUNS, dashboard: Path = DASHBOARD, thresholds_path: Path 
         saved = _load(runs / f"{head}.meta.json")
         try:
             items, _ = load_datasets(None, saved["datasets"])
-            report = rebuild_report(
-                runs,
-                head,
-                items,
-                {"nli_threshold": (saved.get("verification") or {}).get("nli_threshold")},
-            )
+            report = rebuild_report(runs, head, items)
         except (OSError, KeyError, ValueError, SystemExit):
             report.pop("answer_correctness", None)
             for column in report.get("columns", {}).values():

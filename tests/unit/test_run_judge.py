@@ -162,7 +162,7 @@ def test_scored_sidecar_flows_through_rebuilt_report_to_compare(tmp_path, monkey
         "small",
     )
 
-    report = eval_run.rebuild_report(tmp_path, "synthetic", items, {"nli_threshold": None})
+    report = eval_run.rebuild_report(tmp_path, "synthetic", items)
 
     assert report["answer_correctness"]["aggregate"]["mean_score"] == 5
     assert value(report, "aggregate", "answer_correctness") == (1.0, None)

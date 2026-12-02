@@ -86,10 +86,42 @@ def test_duplicate_item_ids_are_rejected(tmp_path, monkeypatch, separate_files):
         eval_run.load_datasets(None, None)
 
 
+def test_report_is_rebuilt_without_database_or_machine_probe(tmp_path, monkeypatch, capsys):
+    from api import db
+    from api.query import rerank
+
+    data = tmp_path / "data.jsonl"
+    item = {"item_id": "h1", "source": "handwritten", "question_type": "unanswerable",
+            "reference_answer": "", "tags": [], "gold_evidence_sets": [],
+            "expected_abstain": True}  # fmt: skip
+    data.write_text(json.dumps(item) + "\n", encoding="utf-8")
+    identity = {str(data.resolve()): hashlib.sha256(data.read_bytes()).hexdigest()}
+    meta = {"run_id": "r", "backend": "claude_cli", "model_requested": "test",
+            "retrieval_stage": "test", "datasets": identity,
+            "item_order": ["h1"], "k": 10}  # fmt: skip
+    (tmp_path / "r.meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    result = {"item_id": "h1", "retrieved": [], "verdict": "ABSTAIN", "model_served": "test",
+              "answer": {"text": "", "claims": [], "abstained": True}}  # fmt: skip
+    (tmp_path / "r.results.jsonl").write_text(json.dumps(result) + "\n", encoding="utf-8")
+    before = {p.name: p.read_bytes() for p in tmp_path.iterdir()}
+
+    def unavailable(*args, **kwargs):
+        raise RuntimeError("a report must not need the database or the machine probes")
+
+    monkeypatch.setattr(db, "connect", unavailable)
+    monkeypatch.setattr(rerank, "machine", unavailable)
+    monkeypatch.setattr(
+        eval_run, "eval_run", lambda: {"runs_dir": str(tmp_path), "k": 10, "nli_threshold": None}
+    )
+    monkeypatch.setattr(sys, "argv", ["eval_run", "--report", "r"])
+    eval_run.main()
+    assert capsys.readouterr().out.startswith("run r  backend: claude_cli")
+    assert {p.name: p.read_bytes() for p in tmp_path.iterdir()} == before
+
+
 @pytest.mark.parametrize(
     "mode,extra",
     [
-        ("--report", []),
         ("--rescore", ["0.5"]),
         ("--reverify", ["tag"]),
     ],
@@ -179,17 +211,15 @@ def test_saved_run_loads_selected_dataset_before_work(tmp_path, monkeypatch, mod
     path = tmp_path / "data.jsonl"
     path.write_text('{"item_id":"chosen"}\n', encoding="utf-8")
     identity = {str(path.resolve()): hashlib.sha256(path.read_bytes()).hexdigest()}
-    (tmp_path / "r.meta.json").write_text(
-        json.dumps({"datasets": identity, "item_order": [], "run_id": "r", "k": 10})
-    )
+    saved = {"datasets": identity, "item_order": [], "run_id": "r", "k": 10,
+             "pipeline_sources_sha256": "test"}  # fmt: skip
+    (tmp_path / "r.meta.json").write_text(json.dumps(saved))
     monkeypatch.setattr(
         eval_run, "eval_run", lambda: {"runs_dir": str(tmp_path), "k": 10, "nli_threshold": None}
     )
     monkeypatch.setattr(eval_run, "current_meta", lambda *args, **kwargs: {"datasets": args[2]})
     seen = []
-    monkeypatch.setattr(
-        eval_run, "rebuild_report", lambda runs, run_id, items, cfg: seen.append(items)
-    )
+    monkeypatch.setattr(eval_run, "rebuild_report", lambda runs, run_id, items: seen.append(items))
     monkeypatch.setattr(eval_run, "format_report", lambda report: "report")
     monkeypatch.setattr(eval_run, "rescore_run", lambda items, *args: seen.append(items))
     monkeypatch.setattr(eval_run, "reverify_run", lambda items, *args: seen.append(items))

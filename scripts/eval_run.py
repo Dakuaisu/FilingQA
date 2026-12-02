@@ -485,6 +485,7 @@ def smoke(items: dict, gen: dict, run_cfg: dict, seed: int, datasets: dict | Non
     print(f"smoke {run_id}: {len(order)} items (seed {seed}): {order}", flush=True)
     results, failure = [], None
     with connect() as conn:
+        conn.autocommit = True
         ctx = Context(conn, run_cfg["pipeline"])
         answer = answer_routed if run_cfg["pipeline"] == "config_4_routed" else answer_one
         for n, iid in enumerate(order, start=1):
@@ -530,12 +531,13 @@ def smoke(items: dict, gen: dict, run_cfg: dict, seed: int, datasets: dict | Non
     sys.exit(0 if ok else 1)
 
 
-def rebuild_report(runs: Path, run_id: str, items: dict, run_cfg: dict) -> dict:
+def rebuild_report(runs: Path, run_id: str, items: dict) -> dict:
     # Read-only: run files are records; derived output goes to stdout or a suffix file (F-144).
     saved = json.loads((runs / f"{run_id}.meta.json").read_text(encoding="utf-8"))
     results = finished_results(runs, run_id, saved)
     report_meta = {k: v for k, v in saved.items() if k != "item_order"}
-    report = build_report(items, results, report_meta, saved["k"], run_cfg.get("nli_threshold"))
+    threshold = (saved.get("verification") or {}).get("nli_threshold", saved.get("nli_threshold"))
+    report = build_report(items, results, report_meta, saved["k"], threshold)
     from eval.judge.run import aggregate, eligible, identity, validate_records
 
     records = read_jsonl(runs / f"{run_id}.judge.jsonl")
@@ -603,17 +605,18 @@ def main() -> None:
     if arg("--smoke"):
         smoke(items, gen, run_cfg, int(arg("--smoke")), datasets)
         return
-    replay = bool(arg("--rescore") or arg("--reverify"))
-    meta = (current_meta(gen, run_cfg, datasets, replay=True) if replay
-            else current_meta(gen, run_cfg, datasets))  # fmt: skip
+    # Before current_meta: a report needs only the run files and dataset, not the database.
     if arg("--report"):
-        report = rebuild_report(runs, arg("--report"), items, run_cfg)
+        report = rebuild_report(runs, arg("--report"), items)
         print(format_report(report))
         if arg("--report-out"):
             out = REPO_ROOT / arg("--report-out")
             out.parent.mkdir(parents=True, exist_ok=True)
             out.write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8")
         return
+    replay = bool(arg("--rescore") or arg("--reverify"))
+    meta = (current_meta(gen, run_cfg, datasets, replay=True) if replay
+            else current_meta(gen, run_cfg, datasets))  # fmt: skip
     if subset_meta is not None:
         meta["subset"] = subset_meta
     if arg("--reverify"):
@@ -660,6 +663,7 @@ def main() -> None:
         from api.db import connect
 
         with connect() as conn:
+            conn.autocommit = True
             ctx = Context(conn, run_cfg["pipeline"])
             answer = answer_routed if run_cfg["pipeline"] == "config_4_routed" else answer_one
             code = run_items(
