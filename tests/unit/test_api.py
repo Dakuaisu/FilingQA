@@ -238,6 +238,17 @@ def test_length_is_checked_before_any_model_call(monkeypatch):
     assert calls == []
 
 
+def test_query_body_limit_is_checked_before_context_and_tokenization(client, monkeypatch):
+    def unexpected(*args):
+        pytest.fail("the oversized request should be rejected before the query handler")
+
+    monkeypatch.setattr(server, "connect", unexpected)
+    monkeypatch.setattr(server, "check_length", unexpected)
+    response = client[0].post("/api/v1/query", json={"question": "x" * (1024 * 1024)})
+    assert response.status_code == 413
+    assert response.json() == {"detail": "query body exceeds 32768 bytes"}
+
+
 def test_corpus_summary_lists_the_quarantined_filings_from_the_freeze(monkeypatch):
     class Conn:
         def __enter__(self):

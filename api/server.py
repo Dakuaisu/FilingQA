@@ -32,6 +32,7 @@ from eval.metrics.cost import UNPRICED_NA, cost_per_query
 FREEZE_FILE = REPO_ROOT / "api" / "corpus_freeze.yaml"
 EXCERPT_CHARS = 400
 NEAREST = 3
+MAX_QUERY_BODY_BYTES = 32 * 1024  # before parsing JSON, tokenizing, or acquiring the model lock
 ABSTAIN_TEXT = {
     "insufficient_evidence": "The generator found the retrieved evidence insufficient to answer.",
     "xbrl_contradiction": (
@@ -58,6 +59,29 @@ class QueryRequest(BaseModel):
     question: str
     filters: dict | None = None
     options: dict | None = None
+
+
+class QueryBodyLimit:
+    """Limit bytes read by FastAPI, including requests without Content-Length."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if not (scope["type"] == "http" and scope["method"] == "POST"
+                and scope["path"].endswith("/api/v1/query")):  # fmt: skip
+            return await self.app(scope, receive, send)
+        size = 0
+
+        async def read():
+            nonlocal size
+            message = await receive()
+            size += len(message.get("body", b""))
+            if size > MAX_QUERY_BODY_BYTES:
+                raise HTTPException(413, f"query body exceeds {MAX_QUERY_BODY_BYTES} bytes")
+            return message
+
+        await self.app(scope, read, send)
 
 
 def excerpt(text: str) -> str:
@@ -202,6 +226,7 @@ def load_prices() -> dict:
 
 def create_app() -> FastAPI:
     app = FastAPI(title="FilingQA", version="1", docs_url="/docs")
+    app.add_middleware(QueryBodyLimit)
     state = {"ctx": None, "conn": None}
     lock = threading.Lock()
 
