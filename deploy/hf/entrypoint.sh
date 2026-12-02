@@ -34,7 +34,18 @@ printf 'Snapshot verified: %s bytes sha256 %s\n' "$actual_bytes" "$actual_sha"
 initdb -D "$PGDATA" -U "$PGUSER" --auth=trust --no-instructions > /dev/null
 pg_ctl -D "$PGDATA" -l "$HOME/postgres.log" -o "-k $PGHOST -h '' -p 5432" -w start > /dev/null
 cleanup() { pg_ctl -D "$PGDATA" -m fast -w stop > /dev/null || true; }
-trap cleanup EXIT INT TERM
+child=
+stop() {
+   trap '' INT TERM
+   if [ -n "$child" ]; then
+      kill -TERM "$child" 2>/dev/null || true
+      wait "$child" || true
+   fi
+   exit "$1"
+}
+trap cleanup EXIT
+trap 'stop 130' INT
+trap 'stop 143' TERM
 createdb "$PGDATABASE"
 python -m api.db
 pg_restore --no-owner --no-acl --data-only --single-transaction --disable-triggers \

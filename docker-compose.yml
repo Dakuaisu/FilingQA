@@ -12,7 +12,7 @@ services:
       POSTGRES_PASSWORD: filingqa
       POSTGRES_DB: filingqa
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       # pg18+ images refuse to start with a mount at .../postgresql/data; they
       # keep data in a major-version subdirectory under /var/lib/postgresql.

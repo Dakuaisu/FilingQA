@@ -1,4 +1,9 @@
 .git
+.env
+.env.*
+**/.env
+**/.env.*
+**/.DS_Store
 .venv
 data
 build

@@ -11,8 +11,9 @@ WORKDIR /web
 ENV NODE_ENV=production
 COPY --from=build /web/package.json /web/package-lock.json ./
 RUN npm ci --omit=dev
-COPY --from=build /web/.next ./.next
+COPY --from=build --chown=node:node /web/.next ./.next
 COPY --from=build /web/public ./public
 COPY --from=build /web/next.config.ts ./next.config.ts
+USER node
 EXPOSE 3000
-CMD ["npx", "next", "start", "-p", "3000"]
+CMD ["./node_modules/.bin/next", "start", "-p", "3000"]
