@@ -57,6 +57,31 @@ def test_regression_needs_a_same_subset_baseline():
     )
 
 
+def test_delta_rows_refuse_a_different_corpus_or_k_even_when_a_metric_is_missing():
+    head = {**report(), "bm25_index_key": "corpus-a", "k": 10}
+    for changed in ({"bm25_index_key": "corpus-b"}, {"k": 5}):
+        delta = [r for r in rows(head, TH, {**head, **changed}) if r["rule"].startswith("delta")]
+        assert delta and all(r["status"] == "fail" for r in delta)
+        assert all(next(iter(changed)) in r["why"] for r in delta)
+
+
+def test_comparability_notes_and_natural_cohort_sizes_are_information_only():
+    head = {**report(), "model_requested": "A", "hardware_dependent": True}
+    head["natural_phrasing_gap"] = {"gap": 0.0, "natural": {"eligible": 5},
+                                   "generated": {"eligible": 41}}  # fmt: skip
+    base = {**head, "backend": "historical", "model_requested": "B", "hardware_dependent": False}
+    table = rows(head, {"regression_tolerance": {"natural_phrasing_gap": 0.05}}, base)
+    assert passed(table)
+    for entry in (
+        "natural n=5",
+        "generated n=41",
+        "model_requested",
+        "hardware_dependent",
+        "backend",
+    ):
+        assert entry in format_table(table)
+
+
 def test_pending_unmeasured_and_empty_slices_fail_the_gate():
     r = report()
     r["columns"]["aggregate"]["generation"] = {"status": "pending NLI threshold (F-125)"}

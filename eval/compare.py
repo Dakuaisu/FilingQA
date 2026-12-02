@@ -52,6 +52,8 @@ METRICS = {
 
 NO_RUN = "pending: no eligible evaluation run"
 NO_BASELINE = "pending: no baseline report"
+CORPUS_IDENTITY = ("bm25_index_key", "parser_version", "chunker_version", "k")
+COMPARISON_NOTES = ("backend", "model_requested", "hardware_dependent")
 
 
 def value(report: dict | None, scope: str, metric: str, missing: str = NO_BASELINE):
@@ -93,6 +95,14 @@ def _check(report, metric, scope, rule, t) -> dict:
     return _row(metric, scope, rule, t, v, why, ok)
 
 
+def _cohort_sizes(report: dict | None) -> str:
+    gap = (report or {}).get("natural_phrasing_gap")
+    if not isinstance(gap, dict):
+        return "cohort sizes unavailable"
+    return ", ".join(f"{group} n={(gap.get(group) or {}).get('eligible', '?')}"
+                     for group in ("natural", "generated"))  # fmt: skip
+
+
 def rows(report: dict | None, thresholds: dict, baseline: dict | None) -> list[dict]:
     """One row per gated (metric, scope); see the module docstring. `report` None:
     no gated run exists, and every row is pending for that reason."""
@@ -111,16 +121,29 @@ def rows(report: dict | None, thresholds: dict, baseline: dict | None) -> list[d
     for scope, table in by_source.items():
         if scope != "handwritten":
             out += [_check(report, m, scope, "min", t) for m, t in (table or {}).items()]
-    same_subset = baseline is not None and (baseline.get("subset") or {}).get("sha256") == (
-        (report or {}).get("subset") or {}).get("sha256")  # fmt: skip
+    incompatible, notes = None, []
+    if report is not None and baseline is not None:
+        different = [key for key in CORPUS_IDENTITY if report.get(key) != baseline.get(key)]
+        if different:
+            incompatible = "report and baseline differ on " + ", ".join(different)
+        elif (baseline.get("subset") or {}).get("sha256") != (report.get("subset") or {}).get(
+            "sha256"
+        ):
+            incompatible = "baseline is not from the same subset (F-12)"
+        notes = [f"{key}: report {report.get(key)!r}, baseline {baseline.get(key)!r}"
+                 for key in COMPARISON_NOTES if report.get(key) != baseline.get(key)]  # fmt: skip
     for metric, tol in (thresholds.get("regression_tolerance") or {}).items():
         v, why = value(report, "aggregate", metric, NO_RUN)
         b, bwhy = value(baseline, "aggregate", metric)
-        why = why or bwhy
-        if why is None and not same_subset:
-            why = "baseline is not from the same subset (F-12)"
+        why = incompatible or why or bwhy
         ok = why is None and ((v - b) >= tol if tol < 0 else (v - b) <= tol)
-        out.append(_row(metric, "aggregate", f"delta {tol:+}", tol, v, why, ok, b))
+        row = _row(metric, "aggregate", f"delta {tol:+}", tol, v, why, ok, b)
+        details = list(notes)
+        if metric == "natural_phrasing_gap" and report is not None:
+            details.append(f"report: {_cohort_sizes(report)}; baseline: {_cohort_sizes(baseline)}")
+        if details:
+            row["why"] = "; ".join(([why] if why else []) + details)
+        out.append(row)
     if report is not None and "datasets" in report and not complete_golden_report(report):
         out.append(_row("dataset", "run", "complete frozen golden", None, None,
                         "pending: not a complete frozen-golden report", False))  # fmt: skip
