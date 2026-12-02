@@ -40,7 +40,16 @@ from pathlib import Path
 import yaml
 
 from api import pipeline, tracing
-from api.config import REPO_ROOT, baseline, eval_run, generation, rerank, retrieval, router
+from api.config import (
+    REPO_ROOT,
+    baseline,
+    eval_run,
+    generation,
+    repo_relative,
+    rerank,
+    retrieval,
+    router,
+)
 from api.generate import claude_cli
 from api.generate.generator import GenerationError
 from api.pipeline import TEMPLATES, Context, answer_fields, call_model, texts_for
@@ -70,14 +79,35 @@ def read_jsonl(path) -> list[dict]:
     return [json.loads(x) for x in path.read_text(encoding="utf-8").split("\n") if x]
 
 
+def _locate(key: str) -> Path:
+    """The file a saved dataset key names, in this checkout.
+
+    Older runs saved the absolute path of the checkout they ran in. Where that path
+    does not exist, the longest tail of it found under REPO_ROOT is used; the SHA-256
+    comparison in load_datasets is what proves it holds the bytes the run used.
+    """
+    path = Path(key)
+    if not path.is_absolute():
+        return REPO_ROOT / path
+    if path.exists():
+        return path
+    for start in range(1, len(path.parts)):
+        candidate = REPO_ROOT.joinpath(*path.parts[start:])
+        if candidate.is_file():
+            return candidate
+    return path
+
+
 def load_datasets(selected: str | None, saved: dict[str, str] | None) -> tuple[dict, dict]:
-    """Load and hash the same bytes, preserving historical filename-only metadata."""
+    """Load and hash the same bytes. New `--dataset` keys are repo-relative; a saved
+    identity (absolute path, repo-relative path or bare candidate filename) is
+    returned exactly as recorded, so `--resume` still matches the run's meta."""
     if selected:
         paths = [Path(selected).resolve()]
-        keys = [str(paths[0])]
-    elif saved and all(Path(key).is_absolute() for key in saved):
+        keys = [repo_relative(paths[0])]
+    elif saved and all(len(Path(key).parts) > 1 for key in saved):
         keys = list(saved)
-        paths = [Path(key) for key in keys]
+        paths = [_locate(key) for key in keys]
     else:
         paths = DATASETS
         keys = [path.name for path in paths]
@@ -94,9 +124,19 @@ def load_datasets(selected: str | None, saved: dict[str, str] | None) -> tuple[d
                 if item["item_id"] in items:
                     raise SystemExit(f"duplicate item_id {item['item_id']!r} in dataset {path}")
                 items[item["item_id"]] = item
-    if saved is not None and identity != saved:
+    if saved is None:
+        return items, identity
+    if selected:
+        same = (
+            len(saved) == 1
+            and _locate(next(iter(saved))).resolve() == paths[0]
+            and list(saved.values()) == list(identity.values())
+        )
+    else:
+        same = identity == saved
+    if not same:
         raise SystemExit("dataset path or SHA-256 changed since the run began")
-    return items, identity
+    return items, dict(saved)
 
 
 STAGES = {

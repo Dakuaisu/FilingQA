@@ -25,6 +25,44 @@ def test_explicit_dataset_identity_and_resume(tmp_path):
         eval_run.load_datasets(None, identity)
 
 
+def test_new_run_records_repo_relative_dataset_key(tmp_path, monkeypatch):
+    from api.config import REPO_ROOT
+    from eval.golden_policy import GOLDEN_V1_SHA256
+
+    monkeypatch.chdir(REPO_ROOT)
+    monkeypatch.setattr(
+        eval_run, "eval_run", lambda: {"runs_dir": str(tmp_path), "k": 10, "nli_threshold": None}
+    )
+    monkeypatch.setattr(eval_run, "generation", lambda: {"backend": "claude_cli"})
+    monkeypatch.setattr(eval_run, "current_meta", lambda gen, cfg, datasets: {"datasets": datasets})
+    monkeypatch.setattr(eval_run, "build_report", lambda *args: {})
+    monkeypatch.setattr(eval_run, "format_report", lambda report: "report")
+    argv = ["eval_run", "--run", "--dataset", "eval/datasets/golden_v1.jsonl", "--limit", "0"]
+    monkeypatch.setattr(sys, "argv", argv)
+    eval_run.main()
+    (meta,) = tmp_path.glob("*.meta.json")
+    expected = {"eval/datasets/golden_v1.jsonl": GOLDEN_V1_SHA256}
+    assert json.loads(meta.read_text())["datasets"] == expected
+    absolute = str(REPO_ROOT / "eval" / "datasets" / "golden_v1.jsonl")
+    assert eval_run.load_datasets(absolute, None)[1] == expected
+
+
+def test_saved_key_from_another_checkout_loads_this_checkouts_file(monkeypatch):
+    from api.config import REPO_ROOT
+    from eval.golden_policy import GOLDEN_V1_SHA256
+
+    monkeypatch.chdir(REPO_ROOT)
+    selected = "eval/datasets/golden_v1.jsonl"
+    for key in ("/any/other/root/eval/datasets/golden_v1.jsonl", selected):
+        saved = {key: GOLDEN_V1_SHA256}
+        for chosen in (selected, None):
+            items, identity = eval_run.load_datasets(chosen, saved)
+            assert len(items) == 392 and identity == saved
+        for chosen in (selected, None):
+            with pytest.raises(SystemExit, match="changed since the run began"):
+                eval_run.load_datasets(chosen, {key: "0" * 64})
+
+
 def test_legacy_identity_is_filename_mapping(tmp_path, monkeypatch):
     path = tmp_path / "old_candidates.jsonl"
     path.write_text('{"item_id":"old"}\n', encoding="utf-8")

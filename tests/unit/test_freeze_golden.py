@@ -130,6 +130,23 @@ def test_manifest_hashes_the_loaded_bytes_and_counts(tmp_path, inputs):
     assert manifest["selection_rule"]
 
 
+def test_input_hashes_are_keyed_relative_to_the_checkout(tmp_path, monkeypatch, inputs):
+    from api import config
+
+    root = tmp_path.resolve()
+    monkeypatch.setattr(config, "REPO_ROOT", root)
+    paths = [root / "eval" / "candidates" / "gen.jsonl", root / "eval" / "review" / "dec.jsonl"]
+    generated, _, decisions = inputs
+    for path, data in zip(paths, (generated, decisions), strict=True):
+        path.parent.mkdir(parents=True)
+        path.write_text("".join(json.dumps(row) + "\n" for row in data), encoding="utf-8")
+    _, hashes = freeze_golden.load_inputs(paths)
+    assert hashes == {
+        "eval/candidates/gen.jsonl": hashlib.sha256(paths[0].read_bytes()).hexdigest(),
+        "eval/review/dec.jsonl": hashlib.sha256(paths[1].read_bytes()).hexdigest(),
+    }
+
+
 def test_missing_input_fails(tmp_path):
     with pytest.raises(FileNotFoundError):
         freeze_golden.load_inputs([tmp_path / "missing.jsonl"])

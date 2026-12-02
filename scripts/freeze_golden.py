@@ -13,7 +13,7 @@ import json
 from collections import Counter
 from pathlib import Path
 
-from api.config import REPO_ROOT
+from api.config import REPO_ROOT, repo_relative
 from eval.review_decisions import effective
 
 CANDIDATES = REPO_ROOT / "eval" / "candidates"
@@ -63,7 +63,7 @@ def load_inputs(
     hashes = {}
     for index, path in enumerate(paths):
         raw = path.read_bytes()
-        hashes[str(path)] = hashlib.sha256(raw).hexdigest()
+        hashes[repo_relative(path)] = hashlib.sha256(raw).hexdigest()
         rows = [json.loads(line) for line in raw.splitlines() if line.strip()]
         if index == len(paths) - 1:
             decisions.extend(rows)
