@@ -84,6 +84,11 @@ def test_score_cli_resumes_without_calling_judge_again(tmp_path, monkeypatch):
     cli.main()
     assert len(calls) == 1
     assert len((tmp_path / "synthetic.judge.jsonl").read_text().splitlines()) == 1
+    previous = run.render
+    monkeypatch.setattr(run, "render", lambda *args: previous(*args) + "\nRevised rubric")
+    with pytest.raises(ValueError, match="judge configuration changed"):
+        cli.main()
+    assert len(calls) == 1
 
 
 def test_score_rejects_foreign_records_without_judge_call(tmp_path, monkeypatch):
@@ -165,5 +170,7 @@ def test_scored_sidecar_flows_through_rebuilt_report_to_compare(tmp_path, monkey
     report = eval_run.rebuild_report(tmp_path, "synthetic", items)
 
     assert report["answer_correctness"]["aggregate"]["mean_score"] == 5
+    assert report["answer_correctness"]["judges"][0]["model_recorded"]
+    assert report["answer_correctness"]["same_family_judgments"] == 0
     assert value(report, "aggregate", "answer_correctness") == (1.0, None)
     assert value(report, "handwritten", "answer_correctness") == (1.0, None)

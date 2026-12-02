@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections import Counter
 from pathlib import Path
 
-from eval.judge.judge import judge
+from eval.judge.judge import judge, render
 
 
 def eligible(item: dict, result: dict) -> bool:
@@ -27,6 +28,18 @@ def validate_records(records: list[dict], expected: dict[str, str], run_id: str)
     for row in records:
         iid = row.get("item_id")
         score = row.get("score")
+        model, family = row.get("judge_model"), row.get("judge_family")
+        same = row.get("same_family_as_generator")
+        observed = (isinstance(model, str) and model and isinstance(family, str) and family
+                    and isinstance(same, bool))  # fmt: skip
+        unknown = (
+            row.get("judge_backend") == "opencode_cli"
+            and bool(row.get("judge_model_requested"))
+            and all(
+                key in row and row[key] is None
+                for key in ("judge_model", "judge_family", "same_family_as_generator")
+            )
+        )
         if (
             iid not in expected
             or iid in done
@@ -34,10 +47,8 @@ def validate_records(records: list[dict], expected: dict[str, str], run_id: str)
             or row.get("input_sha256") != expected[iid]
             or not isinstance(row.get("judge_config_sha256"), str)
             or not row.get("judge_backend")
-            or not row.get("judge_model")
-            or not row.get("judge_family")
+            or not (observed or unknown)
             or not row.get("generator_model")
-            or not isinstance(row.get("same_family_as_generator"), bool)
             or isinstance(score, bool)
             or not isinstance(score, int)
             or not 1 <= score <= 5
@@ -52,7 +63,13 @@ def score_run(run_id: str, items: dict, results: list[dict], path: Path,
     selected = [r for r in results if eligible(items[r["item_id"]], r)]
     expected = {r["item_id"]: identity(run_id, items[r["item_id"]], r)
                 for r in selected}  # fmt: skip
-    config_hash = hashlib.sha256(json.dumps([backend, tier], sort_keys=True).encode()).hexdigest()
+    prompts = [
+        (r["item_id"], render(items[r["item_id"]].get("question", ""),
+                             items[r["item_id"]]["reference_answer"], r["answer"]["text"]))
+        for r in selected
+    ]  # fmt: skip
+    config = [backend, tier, sorted(prompts), "judge-protocol-v2"]
+    config_hash = hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest()
     records = []
     repair_size = None
     add_newline = False
@@ -97,6 +114,8 @@ def score_run(run_id: str, items: dict, results: list[dict], path: Path,
 
 def aggregate(items: dict, results: list[dict], records: list[dict]) -> dict:
     scores = {r["item_id"]: r["score"] for r in records}
+    judges = Counter((r.get("judge_backend"), r.get("judge_model_requested"),
+                      r.get("judge_model"), r.get("judge_family")) for r in records)  # fmt: skip
 
     def summarize(rows: list[dict]) -> dict:
         selected = [r for r in rows if eligible(items[r["item_id"]], r)]
@@ -113,6 +132,18 @@ def aggregate(items: dict, results: list[dict], records: list[dict]) -> dict:
 
     return {
         "scale": "mean score / 5",
+        "judges": [
+            {
+                "backend": b,
+                "model_requested": m,
+                "model_recorded": s,
+                "family_recorded": f,
+                "judgments": n,
+            }
+            for (b, m, s, f), n in sorted(judges.items(), key=str)
+        ],
+        "same_family_judgments": sum(r.get("same_family_as_generator") is True for r in records),
+        "unknown_judge_family": sum(r.get("same_family_as_generator") is None for r in records),
         "aggregate": summarize(results),
         "by_source": {
             s: summarize([r for r in results if items[r["item_id"]]["source"] == s])
