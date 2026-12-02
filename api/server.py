@@ -229,6 +229,8 @@ def create_app() -> FastAPI:
     app.add_middleware(QueryBodyLimit)
     state = {"ctx": None, "conn": None}
     lock = threading.Lock()
+    metrics_lock = threading.Lock()
+    metrics_payload = None
 
     @app.exception_handler(RequestValidationError)
     async def malformed(request: Request, exc: RequestValidationError):
@@ -298,7 +300,11 @@ def create_app() -> FastAPI:
     def metrics():
         from api import metrics as m
 
-        return m.build()
+        nonlocal metrics_payload
+        with metrics_lock:
+            if metrics_payload is None:
+                metrics_payload = m.build()
+            return metrics_payload
 
     @app.get("/api/v1/health")
     def healthcheck():

@@ -249,6 +249,21 @@ def test_query_body_limit_is_checked_before_context_and_tokenization(client, mon
     assert response.json() == {"detail": "query body exceeds 32768 bytes"}
 
 
+def test_metrics_build_only_once_per_app(monkeypatch):
+    from api import metrics
+
+    calls = []
+
+    def build():
+        calls.append(1)
+        return {"gate": {"passed": False}}
+
+    monkeypatch.setattr(metrics, "build", build)
+    c = TestClient(server.create_app())
+    assert c.get("/api/v1/metrics").json() == c.get("/api/v1/metrics").json()
+    assert calls == [1]
+
+
 def test_corpus_summary_lists_the_quarantined_filings_from_the_freeze(monkeypatch):
     class Conn:
         def __enter__(self):
