@@ -110,6 +110,16 @@ def test_prompt_lists_the_corpus_companies_and_asks_for_periods_verbatim():
     assert "never convert a date into a fiscal year" in p
 
 
+def test_q4_filters_to_annual_filing_for_the_named_company():
+    chunks = [("n1", "NVDA", 2024, None, "10-K"), ("n2", "NVDA", 2024, 3, "10-Q"),
+              ("a1", "AAPL", 2024, None, "10-K")]  # fmt: skip
+    for quarter in ("Q4 FY2024", "fourth quarter of fiscal 2024"):
+        f = filters(
+            route(entities=[{"ticker": "NVDA"}], fiscal_periods=[quarter]), TICKERS, 0.6, ENDS
+        )
+        assert allowed_chunks(chunks, f) == {"n1"}
+
+
 def test_dense_search_dispatches_on_config(monkeypatch):
     import api.query.retrieve as r
 

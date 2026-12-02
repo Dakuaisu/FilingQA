@@ -43,7 +43,7 @@ Return only a JSON object, with no other text, with exactly these keys:
  "fiscal_periods": each period exactly as the question words it, copied verbatim, e.g.
    "January 25, 2026", "FY2025", "Q3 FY2024", "fiscal year ended January 31, 2026";
    never convert a date into a fiscal year; [] if it names none,
- "form_types": ["10-K"] or ["10-Q"] if it names or implies a form, else [],
+  "form_types": ["10-K"] or ["10-Q"] if it names or implies a form, else []; Q4 is in the 10-K,
  "sub_queries": [search queries; two for a comparison, else one],
  "confidence": a number from 0 to 1, how sure you are of the entities and periods}
 
@@ -96,6 +96,10 @@ def dates_in(text: str) -> list[date]:
 PeriodEnds = list[tuple[str, date, int, int | None]]
 
 
+def quarter_label(label: re.Match) -> int | None:
+    return int(label[1]) if label[1] else QUARTERS.get((label[2] or "").lower())
+
+
 def resolve_period(text: str, tickers: list[str], period_ends: PeriodEnds) -> list[list] | None:
     """[[fiscal_year, fiscal_quarter or None], ...] for one stated period, or None.
     A stated date (also inside "fiscal year ended <date>") resolves through the
@@ -111,8 +115,7 @@ def resolve_period(text: str, tickers: list[str], period_ends: PeriodEnds) -> li
     m = LABEL.match(str(text).strip())
     if not m:
         return None
-    q = int(m.group(1)) if m.group(1) else QUARTERS.get((m.group(2) or "").lower())
-    return [[int(m.group(3)), q]]
+    return [[int(m[3]), quarter_label(m)]]
 
 
 def filters(
@@ -142,12 +145,15 @@ def filters(
 def allowed_chunks(meta: list[tuple[str, str, int, int | None, str]], f: dict) -> set[str]:
     """Chunk ids passing the filters; `meta` is (chunk_id, ticker, fiscal_year,
     fiscal_quarter, form_type) per chunk. An empty filter list does not restrict;
-    a period with no quarter admits the whole fiscal year."""
+    a period with no quarter admits the whole fiscal year; Q4 uses the 10-K."""
     out = set()
     for cid, ticker, fy, fq, form in meta:
         if f["tickers"] and ticker not in f["tickers"]:
             continue
-        if f["periods"] and not any(fy == y and (q is None or fq == q) for y, q in f["periods"]):
+        if f["periods"] and not any(
+            fy == y and (q is None or fq == q or (q == 4 and fq is None and form == "10-K"))
+            for y, q in f["periods"]
+        ):
             continue
         if f["form_types"] and form not in f["form_types"]:
             continue
