@@ -16,6 +16,7 @@ import api.server as server
 from api import pipeline
 from api.config import REPO_ROOT, eval_run, verification
 from api.generate import claims as claims_mod
+from api.generate.generator import GenerationError
 from api.index.embed import EmbeddingCheckError
 from api.verify.gate import Gate
 from api.verify.xbrl_check import load_concepts
@@ -262,6 +263,15 @@ def test_metrics_build_only_once_per_app(monkeypatch):
     c = TestClient(server.create_app())
     assert c.get("/api/v1/metrics").json() == c.get("/api/v1/metrics").json()
     assert calls == [1]
+
+
+def test_generation_error_returns_json_without_a_verdict(client, monkeypatch):
+    def answer(*args):
+        raise GenerationError("structured answer was incomplete")
+
+    monkeypatch.setattr(pipeline, "answer_question", answer)
+    res = client[0].post("/api/v1/query", json={"question": "What were inventories?"})
+    assert res.status_code == 502 and res.json() == {"detail": "answer generation failed"}
 
 
 def test_corpus_summary_lists_the_quarantined_filings_from_the_freeze(monkeypatch):
