@@ -21,6 +21,11 @@ def is_figure(claim: dict) -> bool:
     return bool(claim.get("figure"))
 
 
+def prose_number_rejected(claim: dict) -> bool:
+    checks = claim.get("checks") or {}
+    return checks.get("numbers_grounded") is False or bool(checks.get("nli_skipped_for_number"))
+
+
 def supported(claim: dict, nli_threshold: float | None) -> bool:
     """PRD 7.5 aggregation, with citation validity on both branches (F-10)."""
     if not check(claim, "citation_valid") or not check(claim, "entity_ok"):
@@ -32,6 +37,8 @@ def supported(claim: dict, nli_threshold: float | None) -> bool:
             and check(claim, "period_stated")
             and not check(claim, "xbrl_contradiction")
         )
+    if prose_number_rejected(claim):
+        return False
     if claim["checks"].get("prose_check") == "llm_judge":
         return bool(check(claim, "citations_supporting"))
     return nli_threshold is not None and check(claim, "entail") >= nli_threshold
@@ -43,7 +50,10 @@ def verdict(claims: list[dict], nli_threshold: float | None) -> tuple[str | None
     if not claims:
         return ABSTAIN, []
     if nli_threshold is None and any(
-        not is_figure(c) and c["checks"].get("prose_check") != "llm_judge" for c in claims
+        not is_figure(c)
+        and not prose_number_rejected(c)
+        and c["checks"].get("prose_check") != "llm_judge"
+        for c in claims
     ):
         return None, None
     threshold = nli_threshold if nli_threshold is not None else 0.0

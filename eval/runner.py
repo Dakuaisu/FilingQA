@@ -10,6 +10,7 @@ from collections import Counter
 from dataclasses import asdict
 
 from api.generate.generator import DEV_BACKENDS, UNPRICED_BACKENDS
+from api.verify.verdict import prose_number_rejected
 from eval.metrics.abstention import rates, two_by_two
 from eval.metrics.cost import cost_per_query, tokens
 from eval.metrics.generation import NA, generation_metrics
@@ -41,7 +42,9 @@ def _generation(results: list[dict], nli_threshold, prose_check=None) -> dict:
     is not set (TRADEOFFS: first full run scored before the threshold)."""
     has_claims = any(r.get("claims_pre") or r.get("claims_post") for r in results)
     needs_nli = any(
-        not c.get("figure") and (c.get("checks") or {}).get("prose_check") != "llm_judge"
+        not c.get("figure")
+        and not prose_number_rejected(c)
+        and (c.get("checks") or {}).get("prose_check") != "llm_judge"
         for r in results
         for c in (r.get("claims_pre") or [])
     )

@@ -89,7 +89,7 @@ def test_gate_checks_each_available_citation_independently(monkeypatch):
     gate.prose_check, gate.prose_judge_model, gate.nli = "llm_judge", "provider/model", None
     gate.names, gate.ticker_of = {}, {}
     gate.figure_checks = lambda claims, given, texts: [
-        {"xbrl_contradiction": False} for _ in claims
+        {"xbrl_contradiction": False, "numbers_grounded": True} for _ in claims
     ]
     seen = []
 

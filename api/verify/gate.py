@@ -138,11 +138,12 @@ class Gate:
                 "entail": None, "entail_by_chunk": None, "citations_supporting": [],
                 **f,
             }  # fmt: skip
-            if (
-                not c.get("figure")
-                and getattr(self, "prose_check", "nli") == "nli"
-                and self.nli is not None
-            ):
+            prose_check = getattr(self, "prose_check", "nli")
+            if not c.get("figure") and prose_check == "nli" and f["numbers"]:
+                # PRD 7.5: NLI never scores a claim containing a figure. There
+                # is no NLI score to use when generation omitted the object.
+                checks["nli_skipped_for_number"] = True
+            elif not c.get("figure") and prose_check == "nli" and self.nli is not None:
                 cited = [x for x in c["citations"] if x in given_texts]
                 scores = self.nli.score([(given_texts[x], c["text"]) for x in cited])
                 checks["entail_by_chunk"] = [
@@ -155,7 +156,7 @@ class Gate:
                     [x for x, s in zip(cited, scores, strict=True) if s >= nli_threshold]
                     if nli_threshold is not None else []
                 )  # fmt: skip
-            elif not c.get("figure") and getattr(self, "prose_check", "nli") == "llm_judge":
+            elif not c.get("figure") and prose_check == "llm_judge" and f["numbers_grounded"]:
                 from api.verify.prose_judge import check_support
 
                 decisions = []

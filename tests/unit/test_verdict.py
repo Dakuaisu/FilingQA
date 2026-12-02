@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from api.verify.gate import targets_in
+from api.verify.gate import Gate, targets_in
 from api.verify.verdict import ABSTAIN, PARTIAL, PASS, supported, verdict
 
 OK = {"citation_valid": True, "entity_ok": True, "numbers_grounded": True, "unit_ok": True,
@@ -38,6 +38,26 @@ def test_verdict_thresholds_and_the_contradiction_hard_stop():
 def test_verdict_is_pending_while_a_prose_claim_has_no_threshold():
     assert verdict([fig(), prose(0.9)], None) == (None, None)
     assert verdict([fig()], None)[0] == PASS
+
+
+def test_ungrounded_number_with_no_figure_object_cannot_pass_as_prose():
+    claim = prose(0.99)
+    claim["checks"]["numbers_grounded"] = False
+    assert not supported(claim, 0.5)
+    claim["checks"].update(prose_check="llm_judge", citations_supporting=["s"])
+    assert not supported(claim, None)
+    assert verdict([fig(), fig(), claim], None) == (PARTIAL, [fig(), fig()])
+
+
+def test_nli_is_not_called_for_a_claim_with_a_number_without_an_object():
+    gate = Gate.__new__(Gate)
+    gate.nli = object()  # Has no scoring method: this claim must not reach NLI.
+    gate.names, gate.ticker_of = {}, {}
+    gate.zero_span_chunks = lambda ids: set()
+    claim = {"claim_id": "p", "text": "Margins were 13 percent.", "citations": ["s"]}
+    output = gate.verify("What was the margin?", [claim], ["s"], {"s": "Margins were 13%."}, None)
+    assert output["claims_pre"][0]["checks"]["numbers_grounded"]
+    assert output["verify_verdict"] == ABSTAIN and output["claims_post"] == []
 
 
 def test_entity_targets_come_from_the_question_text():
