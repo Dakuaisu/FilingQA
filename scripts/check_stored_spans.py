@@ -15,7 +15,7 @@ from pathlib import Path
 from api.db import connect
 
 
-def main() -> None:
+def main() -> int:
     with connect() as conn:
         filings = conn.execute(
             """
@@ -25,7 +25,7 @@ def main() -> None:
             """
         ).fetchall()
         print(f"{'ticker':6} {'accession':22} {'rows':>5} {'mismatch':>8} {'out_of_range':>12}")
-        total_rows = total_bad = 0
+        total_rows = total_bad = total_out = 0
         for ticker, accession, norm_path in filings:
             text = Path(norm_path).read_text(encoding="utf-8")
             rows = conn.execute(
@@ -33,12 +33,14 @@ def main() -> None:
                 (accession,),
             ).fetchall()
             out_of_range = sum(1 for s, e, _ in rows if not 0 <= s < e <= len(text))
-            mismatch = sum(1 for s, e, raw in rows if text[s:e] != raw)
+            mismatch = sum(1 for s, e, raw in rows if 0 <= s < e <= len(text) and text[s:e] != raw)
             total_rows += len(rows)
             total_bad += mismatch
+            total_out += out_of_range
             print(f"{ticker:6} {accession:22} {len(rows):5} {mismatch:8} {out_of_range:12}")
-        print(f"total rows {total_rows}, mismatches {total_bad}")
+        print(f"total rows {total_rows}, mismatches {total_bad}, out of range {total_out}")
+    return int(bool(total_bad or total_out))
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

@@ -29,12 +29,17 @@ def _plan_line(line: str) -> str:
     return _VECTOR_LITERAL.sub("'[...]'::vector", line)
 
 
-def main() -> None:
+def main() -> int:
     with connect() as conn:
         conn.execute("SET enable_seqscan = off")
-        probe = conn.execute(
-            "SELECT embedding::text FROM chunks ORDER BY chunk_id LIMIT 1"
-        ).fetchone()[0]
+        first = conn.execute(
+            "SELECT embedding::text FROM chunks WHERE embedding IS NOT NULL "
+            "ORDER BY chunk_id LIMIT 1"
+        ).fetchone()
+        if first is None:
+            print("no embedded chunks to check")
+            return 1
+        probe = first[0]
 
         plan = conn.execute(
             "EXPLAIN SELECT chunk_id FROM chunks ORDER BY embedding <=> %s::vector LIMIT 5",
@@ -78,15 +83,17 @@ def main() -> None:
                 """,
                 (vector, vector),
             ).fetchall()
-            at_zero = [cid for cid, d in rows if d < 1e-6]
+            at_zero = [cid for cid, d in rows if d is not None and d < 1e-6]
             ok = chunk_id in at_zero
             found += ok
+            distance = f"{rows[0][1]:.2e}" if rows and rows[0][1] is not None else "n/a"
             print(
-                f"    {chunk_id:40} top-1 distance {rows[0][1]:.2e}  "
+                f"    {chunk_id:40} top-1 distance {distance}  "
                 f"distance-0 results {len(at_zero)}  {'self found' if ok else 'SELF MISSING'}"
             )
         print(f"self found at distance 0: {found} of {len(sample)}")
+    return 0 if sample and found == len(sample) else 1
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
