@@ -1,0 +1,18 @@
+{
+  "query_id":"synthetic-pass", "verdict":"PASS", "backend":"claude_cli", "model_served":"claude-haiku-4-5-20251001",
+  "development":false, "confidence":1.0, "verification_pending":false,
+  "answer":"Apple reported research and development expense of $29,915 million for fiscal 2023.",
+  "metadata":{"intent":"lookup","cache_hit":false,"latency_ms":33420,"cost_usd":null,"cost_note":"cost n/a (no per-query price)","chunks_retrieved":20,"chunks_used":5,"trace_id":null},
+  "claims":[{
+    "claim_id":"1", "text":"Apple reported research and development expense of $29,915 million for fiscal 2023.",
+    "citations":["0000320193-23-000106:337.0:337.0"],
+    "figure":{"value":29915,"unit":"millions","currency":"USD","period":"FY2023","concept":"Research and development expense"},
+    "entailment_score":null,"numbers_grounded":true,"unit_ok":true,"xbrl":"verified","xbrl_fact_value":"29915000000","restated_in":null
+  }],
+  "citations":[{
+    "chunk_id":"0000320193-23-000106:337.0:337.0","ticker":"AAPL","company_name":"Apple Inc.","form_type":"10-K",
+    "fiscal_year":2023,"fiscal_quarter":null,"item_code":"II.7","section_title":"Management’s Discussion and Analysis","page_hint":null,
+    "chunk_type":"table","excerpt":"| Research and development | $29,915 |",
+    "source_url":"https://www.sec.gov/Archives/edgar/data/320193/000032019323000106/aapl-20230930.htm"
+  }]
+}

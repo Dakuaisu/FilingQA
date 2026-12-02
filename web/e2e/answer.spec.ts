@@ -8,11 +8,11 @@ const ask = (q: string) => `/answer?q=${encodeURIComponent(q)}`;
 const LOOKUP = "What did Apple report as its research and development expense for fiscal 2023?";
 
 test("a PASS answer shows the model and its limits without disclosing the access channel", async ({ page }) => {
-  expect(JSON.parse(fixture("query_pass_lookup.development.json"))).toMatchObject({
+  expect(JSON.parse(fixture("query_pass_lookup.json"))).toMatchObject({
     backend: "claude_cli",
     model_served: "claude-haiku-4-5-20251001",
-    development: true,
-    metadata: { cost_usd: null, cost_note: "cost n/a (dev backend)" },
+    development: false,
+    metadata: { cost_usd: null, cost_note: "cost n/a (no per-query price)" },
   });
   await page.goto(ask(LOOKUP));
   await expect(page.getByRole("main")).not.toContainText(/claude_cli|development answer|development backend|not a benchmark/i);

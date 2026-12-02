@@ -51,6 +51,7 @@ export default async function DashboardPage() {
                 <th>Rule</th>
                 <th>Threshold</th>
                 <th>Value</th>
+                <th>Baseline</th>
                 <th>Status</th>
                 <th>Why</th>
               </tr>
@@ -63,6 +64,7 @@ export default async function DashboardPage() {
                   <td className="pr-2">{row.rule}</td>
                   <td className="pr-2">{fmt(row.threshold, 2)}</td>
                   <td className="pr-2">{fmt(row.value)}</td>
+                  <td className="pr-2">{fmt(row.baseline)}</td>
                   <StatusCell row={row} />
                   <td className="text-muted-foreground">
                     {row.metric === "cost_per_query" && row.why === "pending: cost n/a (dev backend)"

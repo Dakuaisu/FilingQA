@@ -1,0 +1,15 @@
+{
+  "query_id":"synthetic-pending", "verdict":"PENDING_NLI", "backend":"claude_cli", "model_served":"claude-sonnet-5-5",
+  "development":false, "confidence":null, "verification_pending":true,
+  "answer":"Net interest income for the first two quarters of fiscal 2026 was $31,742 million. Fiscal 2024's equivalent was $27,734 million. The later reporting period had higher net interest income.",
+  "metadata":{"intent":"comparison","cache_hit":false,"latency_ms":42805,"cost_usd":null,"cost_note":"cost n/a (no per-query price)","chunks_retrieved":88,"chunks_used":8,"trace_id":null},
+  "claims":[
+    {"claim_id":"1","text":"Net interest income for the first two quarters of fiscal 2026 was $31,742 million.","citations":["0000070858-26-000394:677.0:677.0"],"figure":{"value":31742,"unit":"millions","currency":"USD","period":"Six months ended June 30, 2026","concept":"Net interest income"},"entailment_score":null,"numbers_grounded":true,"unit_ok":true,"xbrl":"verified","xbrl_fact_value":"31742000000","restated_in":null},
+    {"claim_id":"2","text":"Fiscal 2024's equivalent was $27,734 million.","citations":["0000070858-24-000208:732.0:732.0"],"figure":{"value":27734,"unit":"millions","currency":"USD","period":"Six months ended June 30, 2024","concept":"Net interest income"},"entailment_score":null,"numbers_grounded":true,"unit_ok":true,"xbrl":"verified","xbrl_fact_value":"27734000000","restated_in":null},
+    {"claim_id":"3","text":"The later reporting period had higher net interest income.","citations":["0000070858-26-000394:677.0:677.0","0000070858-24-000208:732.0:732.0"],"figure":null,"entailment_score":0.0007,"numbers_grounded":true,"unit_ok":null,"xbrl":null,"xbrl_fact_value":null,"restated_in":null}
+  ],
+  "citations":[
+    {"chunk_id":"0000070858-24-000208:732.0:732.0","ticker":"BAC","company_name":"Bank of America Corporation","form_type":"10-Q","fiscal_year":2024,"fiscal_quarter":2,"item_code":"I.1","section_title":"Financial Statements","page_hint":null,"chunk_type":"table","excerpt":"Net interest income | 27,734","source_url":"https://www.sec.gov/Archives/"},
+    {"chunk_id":"0000070858-26-000394:677.0:677.0","ticker":"BAC","company_name":"Bank of America Corporation","form_type":"10-Q","fiscal_year":2026,"fiscal_quarter":2,"item_code":"I.1","section_title":"Financial Statements","page_hint":null,"chunk_type":"table","excerpt":"Net interest income | 31,742","source_url":"https://www.sec.gov/Archives/"}
+  ]
+}

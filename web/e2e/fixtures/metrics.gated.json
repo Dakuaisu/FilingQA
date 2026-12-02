@@ -1,0 +1,61 @@
+{
+  "gate": {
+    "passed": false,
+    "run_id": "e3e380984bad",
+    "reason": null,
+    "rows": [
+      {"metric":"faithfulness_pre","scope":"aggregate","rule":"min","threshold":0.72,"value":0.9230769230769231,"baseline":null,"status":"pass","why":null},
+      {"metric":"faithfulness_pre","scope":"handwritten","rule":"min","threshold":0.65,"value":0.8571428571428571,"baseline":null,"status":"pass","why":null},
+      {"metric":"sufficiency_at_10","scope":"aggregate","rule":"min","threshold":0.82,"value":0.8431372549019608,"baseline":null,"status":"pass","why":null},
+      {"metric":"sufficiency_at_10","scope":"handwritten","rule":"min","threshold":0.72,"value":0.7777777777777778,"baseline":null,"status":"pass","why":null},
+      {"metric":"claim_retention","scope":"aggregate","rule":"min","threshold":0.78,"value":0.9230769230769231,"baseline":null,"status":"pass","why":null},
+      {"metric":"claim_retention","scope":"handwritten","rule":"min","threshold":0.78,"value":0.8571428571428571,"baseline":null,"status":"pass","why":null},
+      {"metric":"citation_coverage","scope":"aggregate","rule":"min","threshold":0.93,"value":1.0,"baseline":null,"status":"pass","why":null},
+      {"metric":"citation_coverage","scope":"handwritten","rule":"min","threshold":0.93,"value":1.0,"baseline":null,"status":"pass","why":null},
+      {"metric":"false_answer_rate","scope":"aggregate","rule":"max","threshold":0.07,"value":0.0,"baseline":null,"status":"pass","why":null},
+      {"metric":"false_answer_rate","scope":"handwritten","rule":"max","threshold":0.07,"value":0.0,"baseline":null,"status":"pass","why":null},
+      {"metric":"over_abstention_rate","scope":"aggregate","rule":"max","threshold":0.15,"value":0.21568627450980393,"baseline":null,"status":"fail","why":null},
+      {"metric":"over_abstention_rate","scope":"handwritten","rule":"max","threshold":0.15,"value":0.4444444444444444,"baseline":null,"status":"fail","why":null},
+      {"metric":"xbrl_contradiction","scope":"aggregate","rule":"max","threshold":0.03,"value":0.0,"baseline":null,"status":"pass","why":null},
+      {"metric":"xbrl_contradiction","scope":"handwritten","rule":"max","threshold":0.03,"value":0.0,"baseline":null,"status":"pass","why":null},
+      {"metric":"sufficiency_at_10","scope":"llm_seeded","rule":"min","threshold":0.8,"value":1.0,"baseline":null,"status":"pass","why":null},
+      {"metric":"sufficiency_at_10","scope":"xbrl_auto","rule":"min","threshold":0.9,"value":0.8,"baseline":null,"status":"fail","why":null},
+      {"metric":"faithfulness_pre","scope":"aggregate","rule":"delta -0.02","threshold":-0.02,"value":0.9230769230769231,"baseline":0.9230769230769231,"status":"pass","why":null},
+      {"metric":"sufficiency_at_10","scope":"aggregate","rule":"delta -0.03","threshold":-0.03,"value":0.8431372549019608,"baseline":0.8431372549019608,"status":"pass","why":null},
+      {"metric":"answer_correctness","scope":"aggregate","rule":"delta -0.03","threshold":-0.03,"value":0.915,"baseline":0.915,"status":"pass","why":null},
+      {"metric":"natural_phrasing_gap","scope":"aggregate","rule":"delta +0.05","threshold":0.05,"value":0.05714285714285705,"baseline":null,"status":"pending","why":"pending: natural-phrasing gap unavailable; rebuild report; report: natural n=5, generated n=42; baseline: cohort sizes unavailable"},
+      {"metric":"cost_per_query","scope":"aggregate","rule":"delta +0.2","threshold":0.2,"value":null,"baseline":null,"status":"pending","why":"pending: cost n/a (no per-query price)"}
+    ]
+  },
+  "retrieval_runs": [{
+    "run_id":"7fa009acac95", "current":true, "config":"Config 3 (PRD 11.6)",
+    "label":"model-free hybrid retrieval, unreviewed candidates", "dense_search":"exact", "sparse":"bm25",
+    "sufficiency_at_10":{
+      "xbrl_auto":{"value":0.375,"threshold":0.9}, "llm_seeded":{"value":0.927710843373494,"threshold":0.8},
+      "handwritten":{"value":null,"threshold":0.72}, "aggregate":{"value":0.5371024734982333,"threshold":0.82}
+    },
+    "notes":{"llm_seeded":"inflated by lexical overlap with the source chunk (F-110)"}
+  }],
+  "gated_runs": ["13fc0fa4eb72", "35b3efbbfd5d", "e3e380984bad"],
+  "development_runs": [{
+    "run_id":"14391a161402", "files":["eval/runs/14391a161402.json", "eval/runs/14391a161402.meta.json"],
+    "banner":"development run: not an eligible frozen evaluation"
+  }],
+  "pending_even_with_a_gated_run": [
+    {"metrics":"faithfulness, claim retention, citation coverage and the abstention rates","reason":"the NLI threshold needs 40 owner labels","findings":["F-125"]},
+    {"metrics":"answer correctness","reason":"judge labels","findings":["F-105"]},
+    {"metrics":"the natural-phrasing gap and every handwritten-slice threshold","reason":"hand-written items","findings":["F-103"]},
+    {"metrics":"cost per query","reason":"needs a priced run","findings":["F-134"]}
+  ],
+  "owner_blocked": [
+    {"item":"Fast-eval baseline and demonstration PR","findings":["F-59","F-134"]},
+    {"item":"Hand-written eval items","findings":["F-103"]},
+    {"item":"Human review and golden-set freeze","findings":["F-104","F-106"]},
+    {"item":"Judge validation labels","findings":["F-105"]},
+    {"item":"NLI gate labels","findings":["F-125"]},
+    {"item":"Rerank score-floor calibration","findings":["F-112"]},
+    {"item":"Hosting the corpus snapshot","findings":["F-135"]},
+    {"item":"Review of the XBRL concept synonym map","findings":["F-127"]},
+    {"item":"Deploy accounts and first public URL","findings":["F-143"]}
+  ]
+}

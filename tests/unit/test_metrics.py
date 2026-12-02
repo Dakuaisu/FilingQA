@@ -75,6 +75,44 @@ def test_a_gated_run_feeds_the_gate_by_the_same_rule(tmp_path):
     assert suff["value"] == 0.9 and str(SENTINEL) not in json.dumps(payload)
 
 
+def test_dashboard_fixture_matches_a_synthetic_metrics_response(tmp_path):
+    rid = "dddddddddddd"
+    _write(tmp_path / f"{rid}.meta.json", {"backend": "anthropic_api"})
+    report = _report(dev=False)
+    report["columns"]["xbrl_auto"] = {"sufficiency@10": 0.5}
+    _write(tmp_path / f"{rid}.json", report)
+    _write(tmp_path / "eeeeeeeeeeee.json", _report(dev=True))
+    _write(
+        tmp_path / "7fa009acac95.retrieval.json",
+        {"report": {"columns": {"hybrid": {s: {"sufficiency@10": 0.5} for s in metrics.SOURCES}}}},
+    )
+    payload = metrics.build(
+        runs=tmp_path, dashboard=_dashboard(tmp_path, rid), baseline_path=tmp_path / "missing.json"
+    )
+    fixture = REPO_ROOT / "web" / "e2e" / "fixtures" / "metrics.gated.json"
+    saved = json.loads(fixture.read_text(encoding="utf-8"))
+
+    assert saved.keys() == payload.keys()
+    assert saved["gate"].keys() == payload["gate"].keys()
+    assert {r["status"] for r in saved["gate"]["rows"]} == {
+        r["status"] for r in payload["gate"]["rows"]
+    }
+    shapes = [
+        (saved["gate"]["rows"], payload["gate"]["rows"]),
+        *(
+            (saved[key], payload[key])
+            for key in (
+                "retrieval_runs",
+                "development_runs",
+                "pending_even_with_a_gated_run",
+                "owner_blocked",
+            )
+        ),
+    ]
+    for before, actual in shapes:
+        assert {frozenset(row) for row in before} == {frozenset(row) for row in actual}
+
+
 def cfg_pending():
     cfg = yaml.safe_load((REPO_ROOT / "eval" / "dashboard.yaml").read_text(encoding="utf-8"))
     return cfg["pending_even_with_a_gated_run"]

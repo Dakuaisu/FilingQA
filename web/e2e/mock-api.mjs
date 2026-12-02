@@ -13,9 +13,9 @@ for (const f of readdirSync(dir).filter((f) => f.startsWith("chunk") && f !== "c
 
 function answerFor(question) {
   if (question.split(/\s+/).length > 500) return [422, load("query_422.development.json")];
-  if (/buy|undervalued/i.test(question)) return [200, load("query_abstain_unsupported.development.json")];
-  if (/net interest income/i.test(question)) return [200, load("query_pending_comparison.development.json")];
-  return [200, load("query_pass_lookup.development.json")];
+  if (/buy|undervalued/i.test(question)) return [200, load("query_abstain_unsupported.json")];
+  if (/net interest income/i.test(question)) return [200, load("query_pending_comparison.json")];
+  return [200, load("query_pass_lookup.json")];
 }
 
 createServer((req, res) => {
@@ -29,7 +29,7 @@ createServer((req, res) => {
     req.on("end", () => send(...answerFor(JSON.parse(raw || "{}").question ?? "")));
     return;
   }
-  if (req.method === "GET" && req.url === "/api/v1/metrics") return send(200, load("metrics.json"));
+  if (req.method === "GET" && req.url === "/api/v1/metrics") return send(200, load("metrics.gated.json"));
   if (req.method === "GET" && req.url === "/api/v1/corpus/summary") return send(200, load("corpus_summary.json"));
   const m = req.url?.match(/^\/api\/v1\/chunks\/(.+)$/);
   if (req.method === "GET" && m) {

@@ -6,6 +6,7 @@ never enters the corpus or a fixture filing)."""
 
 from __future__ import annotations
 
+import json
 from datetime import date
 from decimal import Decimal
 from types import SimpleNamespace
@@ -109,6 +110,31 @@ def test_pending_response_does_not_show_prose_figures_without_numeric_verificati
     body = server.build_response(r, {CHUNK["chunk_id"]: CHUNK}, 10, {})
     assert body["verdict"] == "PENDING_NLI"
     assert [c["claim_id"] for c in body["claims"]] == [CLAIM["claim_id"]]
+
+
+@pytest.mark.parametrize(
+    ("verdict", "fixture"),
+    [
+        ("PASS", "query_pass_lookup.json"),
+        ("PENDING_NLI", "query_pending_comparison.json"),
+        ("ABSTAIN", "query_abstain_unsupported.json"),
+    ],
+)
+def test_query_fixture_agrees_with_http_contract(client, monkeypatch, verdict, fixture):
+    output = record(verdict, claims_post=None if verdict == "PENDING_NLI" else [CLAIM])
+    monkeypatch.setattr(pipeline, "answer_question", lambda *args: output)
+    response = client[0].post("/api/v1/query", json={"question": "Example question?"})
+    assert response.status_code == 200
+    actual = response.json()
+    saved = json.loads((REPO_ROOT / "web" / "e2e" / "fixtures" / fixture).read_text())
+    assert actual.keys() == saved.keys()
+    assert actual["metadata"].keys() == saved["metadata"].keys()
+    assert actual["metadata"]["cost_note"] == saved["metadata"]["cost_note"]
+    for key in ("verdict", "backend", "development"):
+        assert actual[key] == saved[key]
+    for key in ("claims", "citations"):
+        if actual[key]:
+            assert actual[key][0].keys() == saved[key][0].keys()
 
 
 def test_error_contract(client, monkeypatch):

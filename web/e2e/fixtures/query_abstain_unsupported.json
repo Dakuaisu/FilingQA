@@ -1,0 +1,6 @@
+{
+  "query_id":"synthetic-abstain", "verdict":"ABSTAIN", "backend":"claude_cli", "model_served":null,
+  "development":false, "confidence":0.0, "answer":null,
+  "metadata":{"intent":"unsupported","cache_hit":false,"latency_ms":10034,"cost_usd":null,"cost_note":"cost n/a (no per-query price)","chunks_retrieved":0,"chunks_used":0,"trace_id":null},
+  "abstain_reason":"This question is outside what the indexed SEC filings can answer.", "nearest_evidence":[], "claims":[], "citations":[]
+}
