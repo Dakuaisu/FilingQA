@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -32,6 +33,8 @@ from scripts.write_freeze import FREEZE_FILE
 
 TABLES = ("companies", "filings", "chunks", "xbrl_facts", "xbrl_spans")
 DEFAULT_OUT = REPO_ROOT / "build" / "corpus_snapshot.dump"
+REBUILD_MANIFEST = REPO_ROOT / "api" / "corpus_snapshot_rebuild.yaml"
+COUNT_ROWS = "SELECT " + ", ".join(f"(SELECT count(*) FROM {table})" for table in TABLES)
 
 
 def pg(tool: str, *args: str) -> list[str]:
@@ -57,14 +60,25 @@ def snapshot_block(path: Path, record: dict) -> dict:
 
 
 def dump(out: Path, manifest: Path | None = None) -> None:
+    record = yaml.safe_load(FREEZE_FILE.read_text(encoding="utf-8"))
+    target = manifest if manifest is not None else FREEZE_FILE
+    canonical = target.resolve() == FREEZE_FILE.resolve()
+    if canonical and "snapshot" in record:
+        raise SystemExit(
+            "the canonical snapshot already exists; use --manifest and a separate --out"
+        )
+    if out.exists() or out.resolve() in (target.resolve(), FREEZE_FILE.resolve()):
+        raise SystemExit(f"refusing to overwrite existing archive or manifest: {out}")
     out.parent.mkdir(parents=True, exist_ok=True)
     args = ["-Fc", "--data-only", *(x for t in TABLES for x in ("-t", t))]
     with out.open("wb") as fh:
         subprocess.run(pg("pg_dump", *args), stdout=fh, check=True)
-    record = yaml.safe_load(FREEZE_FILE.read_text(encoding="utf-8"))
     block = snapshot_block(out, record)
-    target = manifest if manifest is not None else FREEZE_FILE
-    if target.resolve() == FREEZE_FILE.resolve():
+    # The corpus must stay frozen during the dump, including this count of its tables.
+    counts = subprocess.run(pg("psql", "-At", "-c", COUNT_ROWS),
+                            capture_output=True, text=True, check=True).stdout.strip()  # fmt: skip
+    block["row_counts"] = dict(zip(TABLES, map(int, counts.split("|")), strict=True))
+    if canonical:
         text = FREEZE_FILE.read_text(encoding="utf-8")
         head = text.split("\nsnapshot:\n", 1)[0].rstrip("\n")
         target.write_text(head + "\n" + yaml.safe_dump({"snapshot": block}, sort_keys=False),
@@ -83,19 +97,37 @@ def dump(out: Path, manifest: Path | None = None) -> None:
 
 
 def restore(path: Path, manifest: Path | None = None) -> int:
-    record = yaml.safe_load((manifest if manifest is not None else FREEZE_FILE).read_text(
-        encoding="utf-8"))  # fmt: skip
+    manifest = manifest if manifest is not None else FREEZE_FILE
+    record = yaml.safe_load(manifest.read_text(encoding="utf-8"))
     want = (record.get("snapshot") or {}).get("sha256")
     got = sha256(path)
     if got != want:
         print(f"refusing {path}: sha256 {got} != recorded {want}", file=sys.stderr)
+        return 1
+    if set(record["snapshot"].get("row_counts") or {}) != set(TABLES):
+        print(f"refusing {path}: {manifest} does not record counts for all tables", file=sys.stderr)
         return 1
     with path.open("rb") as fh:
         subprocess.run(pg("pg_restore", "--data-only", "--single-transaction",
                           "--disable-triggers"), stdin=fh, check=True)  # fmt: skip
     # pg_dump carries no index contents; rebuild the HNSW graph in bulk (F-136).
     subprocess.run(pg("psql", "-c", "REINDEX INDEX chunks_hnsw", "-c", "ANALYZE"), check=True)
-    return subprocess.run([sys.executable, "-m", "scripts.verify_freeze", "--snapshot"]).returncode
+    return subprocess.run([sys.executable, "-m", "scripts.verify_freeze", "--snapshot",
+                           "--manifest", str(manifest)]).returncode  # fmt: skip
+
+
+def inspect(manifest: Path, directory: Path) -> None:
+    """Print the verified local archive name and digest for the smoke harness."""
+    snapshot = yaml.safe_load(manifest.read_text(encoding="utf-8"))["snapshot"]
+    name, digest = snapshot["archive"], snapshot["sha256"]
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*\.dump", name):
+        raise SystemExit("invalid snapshot archive name")
+    archive = directory / name
+    if not archive.is_file():
+        raise SystemExit(f"{archive} missing; use the verified archive named in {manifest}")
+    if archive.stat().st_size != snapshot["bytes"] or sha256(archive) != digest:
+        raise SystemExit(f"{archive} does not match the size and SHA-256 in {manifest}")
+    print(name, digest, sep="\n")
 
 
 def main() -> None:
@@ -105,6 +137,8 @@ def main() -> None:
     if len(sys.argv) > 1 and sys.argv[1] == "dump":
         out = Path(sys.argv[sys.argv.index("--out") + 1]) if "--out" in sys.argv else DEFAULT_OUT
         dump(out, manifest)
+    elif len(sys.argv) > 2 and sys.argv[1] == "inspect":
+        inspect(manifest or REBUILD_MANIFEST, Path(sys.argv[2]))
     elif len(sys.argv) > 2 and sys.argv[1] == "restore":
         sys.exit(restore(Path(sys.argv[2]), manifest))
     else:

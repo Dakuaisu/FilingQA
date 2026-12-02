@@ -14,9 +14,9 @@ The chunk set is frozen too. Gold evidence sets are chunk IDs, so a chunker or
 parsed filing must carry it.
 
 --snapshot skips the raw re-parse (raw documents are not in the CI snapshot; the
-archive's recorded sha256 pins its content) and checks instead that every
-frozen accession is present with its status and that every chunk of a parsed
-filing has an embedding.
+archive's recorded sha256 pins its content). It checks the frozen accession
+list/status, chunk embeddings and versions, table counts and span links where
+the stored chunk offsets identify a span's owner.
 """
 
 from __future__ import annotations
@@ -31,7 +31,38 @@ from api.chunk.store import chunker_version
 from api.db import connect
 from api.parse.ixbrl import extract
 from api.parse.validate import parser_version
+from scripts.corpus_snapshot import COUNT_ROWS, REBUILD_MANIFEST, TABLES
 from scripts.write_freeze import FREEZE_FILE
+
+
+def snapshot_issues(conn, record: dict, snapshot: dict) -> list[str]:
+    expected = snapshot.get("row_counts") or {}
+    problems = []
+    if set(expected) != set(TABLES):
+        problems.append("snapshot manifest must record row counts for all frozen tables")
+    else:
+        counts = conn.execute(COUNT_ROWS).fetchone()
+        for table, found in zip(TABLES, counts, strict=True):
+            if found != expected[table]:
+                problems.append(f"{table}: {found} rows, expected {expected[table]}")
+    accessions = [entry["accession"] for entry in record["filings"]]
+    # Only offsets covered by a stored chunk are verifiable in a snapshot,
+    # which lacks raw HTML and the parser's Item boundaries.
+    unlinked, foreign = conn.execute(
+        """
+        SELECT (SELECT count(*) FROM xbrl_spans s
+                  WHERE s.chunk_id IS NULL AND EXISTS (
+                    SELECT 1 FROM chunks c WHERE c.accession = s.accession
+                      AND c.char_start <= s.char_start AND s.char_end <= c.char_end
+                  )),
+               (SELECT count(*) FROM chunks WHERE NOT (accession = ANY(%s)))
+        """, (accessions,),
+    ).fetchone()  # fmt: skip
+    if unlinked:
+        problems.append(f"{unlinked} spans with covering chunks have no chunk_id")
+    if foreign:
+        problems.append(f"{foreign} chunks outside the freeze")
+    return problems
 
 
 def main() -> int:
@@ -43,7 +74,16 @@ def main() -> int:
     snapshot = "--snapshot" in sys.argv
     with connect() as conn:
         if snapshot:
+            manifest = (Path(sys.argv[sys.argv.index("--manifest") + 1])
+                        if "--manifest" in sys.argv else REBUILD_MANIFEST)  # fmt: skip
+            snapshot_record = yaml.safe_load(manifest.read_text(encoding="utf-8"))["snapshot"]
+            for issue in snapshot_issues(conn, record, snapshot_record):
+                failures.append(issue)
+                print(f"MISMATCH {issue}")
             status = dict(conn.execute("SELECT accession, parse_status FROM filings").fetchall())
+            for accession in sorted(status.keys() - {e["accession"] for e in record["filings"]}):
+                failures.append(accession)
+                print(f"MISMATCH {accession}: filing outside the freeze")
             for entry in record["filings"]:
                 if status.get(entry["accession"]) != entry["status"]:
                     failures.append(entry["accession"])

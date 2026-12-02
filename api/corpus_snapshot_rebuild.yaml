@@ -8,6 +8,13 @@ snapshot:
   - chunks
   - xbrl_facts
   - xbrl_spans
+  # Source and isolated restore counts recorded in F-135.
+  row_counts:
+    companies: 8
+    filings: 96
+    chunks: 22354
+    xbrl_facts: 43122
+    xbrl_spans: 209608
   parser_version: d58d26e08e5a
   chunker_version: 964f77f6f9cb
   dumped_at: '2026-11-27T09:49:27+00:00'
