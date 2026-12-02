@@ -39,8 +39,12 @@ def targets_in(question: str, names: dict[str, list[str]]) -> set[str]:
     out = set()
     for ticker, ns in names.items():
         for n in [ticker, *ns]:
-            if re.search(rf"(?<![A-Za-z]){re.escape(n)}(?![A-Za-z])", question, re.I):
+            # Ordinary financial language ("cost of sales", "price target") is
+            # not a company mention. Require the ticker/proper-name casing here.
+            flags = 0 if (ticker, n.casefold()) in {("COST", "cost"), ("TGT", "target")} else re.I
+            if re.search(rf"(?<!\w){re.escape(n)}(?!\w)", question, flags):
                 out.add(ticker)
+                break
     return out
 
 

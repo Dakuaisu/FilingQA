@@ -45,3 +45,11 @@ def test_entity_targets_come_from_the_question_text():
     assert targets_in("What did Apple report for FY2024?", names) == {"AAPL"}
     assert targets_in("Compare JPM and Target revenue.", names) == {"JPM", "TGT"}
     assert targets_in("What is a pineapple?", names) == set()
+
+
+def test_common_words_arent_company_mentions():
+    names = {"AAPL": ["Apple"], "COST": ["Costco"], "TGT": ["Target"]}
+    assert targets_in("What was Apple's cost of sales?", names) == {"AAPL"}
+    assert targets_in("What is Apple's price target?", names) == {"AAPL"}
+    assert targets_in("What was Costco's revenue?", names) == {"COST"}
+    assert targets_in("Compare COST with Target's sales", names) == {"COST", "TGT"}
