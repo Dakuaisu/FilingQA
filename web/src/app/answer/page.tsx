@@ -10,8 +10,11 @@ export const maxDuration = 120;
 
 const ERROR_TEXT: Record<number, string> = {
   400: "The request was not understood.",
+  413: "The question is too long for the retriever. Shorten it and ask again.",
   422: "The question is too long for the retriever. Shorten it and ask again.",
+  502: "The answering service could not return an answer.",
   503: "The answering service is unavailable right now.",
+  504: "The answering service timed out.",
 };
 
 export default async function AnswerPage({ searchParams }: { searchParams: Promise<{ q?: string | string[] }> }) {

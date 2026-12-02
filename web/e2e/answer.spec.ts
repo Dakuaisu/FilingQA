@@ -79,3 +79,18 @@ test("a question over the length limit shows the 422 message", async ({ page }) 
   await page.goto(ask("revenue ".repeat(600)));
   await expect(page.getByTestId("error")).toContainText("The question is too long for the retriever.");
 });
+
+for (const example of ["text reply", "incomplete reply", "new verdict"]) {
+  test(`a ${example} shows the invalid-response state instead of claims`, async ({ page }) => {
+    await page.goto(ask(`Fixture: ${example}`));
+    await expect(page.getByTestId("error")).toContainText("returned an invalid response");
+    await expect(page.getByTestId("claim")).toHaveCount(0);
+  });
+}
+
+test("a slow reply shows a timeout without an internal address", async ({ page }) => {
+  await page.goto(ask("Fixture: slow reply"));
+  const error = page.getByTestId("error");
+  await expect(error).toContainText("The answer took too long.");
+  await expect(error).not.toContainText("127.0.0.1");
+});

@@ -12,6 +12,11 @@ for (const f of readdirSync(dir).filter((f) => f.startsWith("chunk") && f !== "c
 }
 
 function answerFor(question) {
+  if (question === "Fixture: text reply") return [200, "not JSON"];
+  if (question === "Fixture: incomplete reply") return [200, JSON.stringify({ verdict: "PASS" })];
+  if (question === "Fixture: new verdict") {
+    return [200, JSON.stringify({ ...JSON.parse(load("query_pass_lookup.json")), verdict: "X" })];
+  }
   if (question.split(/\s+/).length > 500) return [422, load("query_422.development.json")];
   if (/buy|undervalued/i.test(question)) return [200, load("query_abstain_unsupported.json")];
   if (/net interest income/i.test(question)) return [200, load("query_pending_comparison.json")];
@@ -26,7 +31,15 @@ createServer((req, res) => {
   if (req.method === "POST" && req.url === "/api/v1/query") {
     let raw = "";
     req.on("data", (d) => (raw += d));
-    req.on("end", () => send(...answerFor(JSON.parse(raw || "{}").question ?? "")));
+    req.on("end", () => {
+      const question = JSON.parse(raw || "{}").question ?? "";
+      if (question === "Fixture: slow reply") {
+        const timer = setTimeout(() => send(...answerFor(question)), 3000);
+        res.on("close", () => clearTimeout(timer));
+      } else {
+        send(...answerFor(question));
+      }
+    });
     return;
   }
   if (req.method === "GET" && req.url === "/api/v1/metrics") return send(200, load("metrics.gated.json"));
@@ -37,4 +50,4 @@ createServer((req, res) => {
     return chunks[id] ? send(200, chunks[id]) : send(404, load("chunk_404.json"));
   }
   send(404, JSON.stringify({ detail: "not mocked" }));
-}).listen(Number(process.env.MOCK_PORT ?? 8765));
+}).listen(Number(process.env.MOCK_PORT ?? 8765), "127.0.0.1");
