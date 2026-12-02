@@ -42,6 +42,7 @@ import yaml
 from api import pipeline, tracing
 from api.config import REPO_ROOT, baseline, eval_run, generation, rerank, retrieval, router
 from api.generate import claude_cli
+from api.generate.generator import GenerationError
 from api.pipeline import TEMPLATES, Context, answer_fields, call_model, texts_for
 from eval.golden_policy import eligible_report
 from eval.pipeline import depths
@@ -242,7 +243,7 @@ def run_items(todo: list[str], answer, results_path, errors_path) -> int:
     for n, iid in enumerate(todo, start=1):
         try:
             rec = answer(iid)
-        except claude_cli.CliError as e:
+        except (claude_cli.CliError, GenerationError) as e:
             at = datetime.now(UTC).isoformat(timespec="seconds")
             append(errors_path, {"item_id": iid, "error": str(e), "at": at})
             print(f"HALT at {iid}: {e}")

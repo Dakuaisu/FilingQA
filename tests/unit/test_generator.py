@@ -3,11 +3,13 @@ failure when no key is configured."""
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
 from api import config
 from api.config import ConfigError, generation
-from api.generate.generator import build_prompt, generate
+from api.generate.generator import GenerationError, build_prompt, generate, generate_structured
 from api.query.retrieve import Retrieved
 
 CHUNKS = [
@@ -50,3 +52,36 @@ def test_unknown_backend_is_refused():
 def test_default_backend_is_the_dev_cli():
     cfg = generation()
     assert cfg["backend"] == "claude_cli" and cfg["cli_system_prompt"]
+
+
+@pytest.mark.parametrize("stop, tools, message", [
+    ("max_tokens", [{"answer_claims": []}], "max_tokens"),
+    ("tool_use", [], "exactly one"),
+    ("tool_use", [{"answer_claims": [], "sufficient_evidence": "false"}], "claims schema"),
+])  # fmt: skip
+def test_incomplete_structured_backend_output_is_resumable(
+    monkeypatch, tmp_path, stop, tools, message
+):
+    import anthropic
+
+    from scripts.eval_run import read_jsonl, run_items
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "synthetic-key")
+    content = [SimpleNamespace(type="tool_use", name="answer", input=doc) for doc in tools]
+    fake = SimpleNamespace(messages=SimpleNamespace(
+        create=lambda **kw: SimpleNamespace(stop_reason=stop, content=content),
+    ))  # fmt: skip
+    monkeypatch.setattr(anthropic, "Anthropic", lambda: fake)
+
+    def answer(item_id):
+        return generate_structured("question", CHUNKS, {
+            "backend": "anthropic_api", "tier_small": "test", "max_tokens": 10,
+        }, "tier_small")  # fmt: skip
+
+    with pytest.raises(GenerationError, match=message):
+        answer("x")
+    results, errors = tmp_path / "results.jsonl", tmp_path / "errors.jsonl"
+    assert run_items(["x"], answer, results, errors) == 1
+    assert not results.exists()
+    (err,) = read_jsonl(errors)
+    assert err["item_id"] == "x" and message in err["error"]

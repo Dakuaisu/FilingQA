@@ -16,10 +16,14 @@ from api.query.retrieve import Retrieved
 BACKENDS = ("claude_cli", "anthropic_api")
 
 
+class GenerationError(RuntimeError):
+    """The generation backend did not produce a usable structured answer."""
+
+
 @dataclass
 class Answer:
     text: str
-    model: str
+    model: str | None
     input_tokens: int
     output_tokens: int
     backend: str = "anthropic_api"
@@ -100,7 +104,14 @@ def generate_structured(question: str, chunks: list[Retrieved], cfg: dict, tier:
         tool_choice={"type": "tool", "name": claims.TOOL_NAME},
         messages=[{"role": "user", "content": prompt}],
     )  # fmt: skip
-    doc = next(b.input for b in response.content if b.type == "tool_use")
+    if response.stop_reason != "tool_use":
+        raise GenerationError(f"structured generation ended with {response.stop_reason!r}")
+    tools = [b for b in response.content if b.type == "tool_use"]
+    if len(tools) != 1 or tools[0].name != claims.TOOL_NAME:
+        raise GenerationError("structured generation did not return exactly one answer tool call")
+    doc = tools[0].input
+    if not claims.valid_tool_input(doc):
+        raise GenerationError("answer tool input does not match the claims schema")
     return Answer(claims.answer_text(doc), response.model, response.usage.input_tokens,
                   response.usage.output_tokens, backend, structured=doc)  # fmt: skip
 

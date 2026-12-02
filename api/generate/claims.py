@@ -11,6 +11,7 @@ figure object); nothing is repaired or dropped here, that is the verifier's job
 
 from __future__ import annotations
 
+import math
 import re
 
 UNITS = ("ones", "thousands", "millions", "billions", "trillions", "percent")
@@ -75,6 +76,32 @@ the chunk, unit scale, currency, fiscal period, concept); other claims set figur
 to null."""
 
 NUMBER = re.compile(r"\d")
+
+
+def valid_tool_input(doc: object, schema: dict = SCHEMA) -> bool:
+    """Validate the JSON types and constraints used by the claims tool schema."""
+    kind = schema["type"]
+    kinds = [kind] if isinstance(kind, str) else kind
+    if doc is None:
+        return "null" in kinds
+    if type(doc) is bool:
+        return "boolean" in kinds
+    if type(doc) in (int, float):
+        return "number" in kinds and (type(doc) is int or math.isfinite(doc))
+    if isinstance(doc, str):
+        return "string" in kinds and ("enum" not in schema or doc in schema["enum"])
+    if isinstance(doc, list):
+        return (
+            "array" in kinds
+            and len(doc) >= schema.get("minItems", 0)
+            and all(valid_tool_input(v, schema["items"]) for v in doc)
+        )
+    if not isinstance(doc, dict) or "object" not in kinds:
+        return False
+    properties = schema["properties"]
+    return set(schema["required"]) <= doc.keys() <= properties.keys() and all(
+        valid_tool_input(value, properties[key]) for key, value in doc.items()
+    )
 
 
 def render(question: str, chunks: list[tuple[str, str]]) -> str:
