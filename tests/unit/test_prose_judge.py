@@ -84,6 +84,40 @@ def test_figure_only_judge_run_metrics_do_not_require_nli_threshold():
     assert metrics["faithfulness_pre"] == 1.0
 
 
+def _judge_gate() -> Gate:
+    gate = Gate.__new__(Gate)
+    gate.prose_check, gate.prose_judge_model, gate.nli = "llm_judge", "provider/model", None
+    gate.names, gate.ticker_of = {}, {}
+    gate.figure_checks = lambda claims, given, texts: [
+        {"xbrl_contradiction": False, "numbers_grounded": True} for _ in claims
+    ]
+    return gate
+
+
+def test_a_judge_that_fails_to_run_halts_the_eval_item_and_it_resumes(tmp_path, monkeypatch):
+    from scripts.eval_run import read_jsonl, run_items
+
+    def missing(prompt, model):
+        raise OSError("[Errno 2] No such file or directory: 'opencode'")
+
+    monkeypatch.setattr(prose_judge.opencode_cli, "run", missing)
+    claim = {"claim_id": "p", "text": "claim", "figure": None, "citations": ["a"]}
+
+    def answer(iid):
+        out = _judge_gate().verify("question", [claim], ["a"], {"a": "chunk"}, None)
+        return {"item_id": iid, "verdict": out["verify_verdict"], "latency_s": 1.0}
+
+    results, errors = tmp_path / "r.jsonl", tmp_path / "e.jsonl"
+    assert run_items(["x1"], answer, results, errors) == 1
+    assert read_jsonl(results) == []
+    (err,) = read_jsonl(errors)
+    assert err["item_id"] == "x1" and "No such file or directory: 'opencode'" in err["error"]
+    ok = Answer('{"supports": true, "rationale": "stated"}', "served-model", 2, 3, "opencode_cli")
+    monkeypatch.setattr(prose_judge.opencode_cli, "run", lambda prompt, model: ok)
+    assert run_items(["x1"], answer, results, errors) == 0
+    assert [r["verdict"] for r in read_jsonl(results)] == ["PASS"]
+
+
 def test_gate_checks_each_available_citation_independently(monkeypatch):
     gate = Gate.__new__(Gate)
     gate.prose_check, gate.prose_judge_model, gate.nli = "llm_judge", "provider/model", None

@@ -8,6 +8,10 @@ from typing import TypedDict
 from eval.judge import opencode_cli
 
 
+class ProseJudgeError(RuntimeError):
+    """A judge call failed to run, so the claim has no verdict."""
+
+
 class SupportDecision(TypedDict):
     supported: bool
     rationale: str | None
@@ -20,7 +24,8 @@ class SupportDecision(TypedDict):
 
 
 def check_support(claim: str, chunk: str, model: str) -> SupportDecision:
-    """Judge one claim against exactly one cited chunk; failures are unsupported."""
+    """Judge one claim against exactly one cited chunk. A call that fails to run comes
+    back unsupported with `error` set; the gate raises ProseJudgeError on it."""
     result: SupportDecision = {
         "supported": False,
         "rationale": None,

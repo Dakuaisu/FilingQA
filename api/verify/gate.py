@@ -157,7 +157,7 @@ class Gate:
                     if nli_threshold is not None else []
                 )  # fmt: skip
             elif not c.get("figure") and prose_check == "llm_judge" and f["numbers_grounded"]:
-                from api.verify.prose_judge import check_support
+                from api.verify.prose_judge import ProseJudgeError, check_support
 
                 decisions = []
                 for chunk_id in c["citations"]:
@@ -165,6 +165,12 @@ class Gate:
                         decision = check_support(
                             c["text"], given_texts[chunk_id], self.prose_judge_model
                         )
+                        # No verdict, not "unsupported": that would skew faithfulness silently.
+                        if decision["error"]:
+                            raise ProseJudgeError(
+                                f"claim {c.get('claim_id')!r}, chunk {chunk_id}: "
+                                f"{decision['error']}"
+                            )
                         decisions.append({"chunk_id": chunk_id, **decision})
                     else:
                         decisions.append(

@@ -195,6 +195,29 @@ def test_injection_in_the_question_cannot_create_a_citation():
     assert g["claims_post"] == [] and g["verify_verdict"] == "ABSTAIN"
 
 
+def test_a_prose_judge_that_cannot_run_is_an_error_not_a_verdict(client, monkeypatch):
+    from api.verify import prose_judge
+
+    def missing(prompt, model):
+        raise OSError("[Errno 2] No such file or directory: 'opencode'")
+
+    gate = offline_gate()
+    gate.prose_check, gate.prose_judge_model = "llm_judge", "provider/model"
+    prose = [{"claim_id": "c1", "text": "Apple reported inventories.",
+              "citations": [CHUNK["chunk_id"]], "figure": None}]  # fmt: skip
+
+    def answer(conn, ctx, question, gen, run_cfg, item_id=None):
+        gate.verify(question, prose, [CHUNK["chunk_id"]], {CHUNK["chunk_id"]: CHUNK["text"]}, None)
+        return record()
+
+    monkeypatch.setattr(prose_judge.opencode_cli, "run", missing)
+    monkeypatch.setattr(pipeline, "answer_question", answer)
+    response = client[0].post("/api/v1/query", json={"question": "Apple inventories?"})
+    assert response.status_code == 503
+    body = response.json()
+    assert "verdict" not in body and "answer not verified" in body["detail"]
+
+
 def test_length_is_checked_before_any_model_call(monkeypatch):
     calls = []
     monkeypatch.setattr(pipeline, "answer_question", lambda *a, **k: calls.append(1))

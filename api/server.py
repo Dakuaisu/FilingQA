@@ -25,6 +25,7 @@ from api.config import REPO_ROOT, eval_run, generation, load_env
 from api.db import connect
 from api.generate.generator import DEV_BACKENDS, UNPRICED_BACKENDS
 from api.index.embed import EmbeddingCheckError
+from api.verify.prose_judge import ProseJudgeError
 from api.verify.verdict import is_figure, prose_number_rejected
 from eval.metrics.cost import UNPRICED_NA, cost_per_query
 
@@ -244,6 +245,8 @@ def create_app() -> FastAPI:
                 raise HTTPException(422, f"question exceeds the length limit: {e}") from e
             except psycopg.OperationalError as e:
                 raise HTTPException(503, f"index unavailable: {e}") from e
+            except ProseJudgeError as e:
+                raise HTTPException(503, "prose check failed; answer not verified") from e
         cited = [x for c in (r.get("claims_pre") or []) for x in c["citations"]]
         ids = [
             *cited,
