@@ -4,6 +4,7 @@ README status section agrees with the payload. Inline run files for the first.""
 from __future__ import annotations
 
 import json
+import os
 import re
 
 import yaml
@@ -16,6 +17,13 @@ SENTINEL = 0.123457
 
 def _write(path, doc):
     path.write_text(json.dumps(doc), encoding="utf-8")
+
+
+def _dashboard(tmp_path, run_id):
+    cfg = yaml.safe_load((REPO_ROOT / "eval" / "dashboard.yaml").read_text(encoding="utf-8"))
+    path = tmp_path / "dashboard.yaml"
+    path.write_text(yaml.safe_dump({**cfg, "current_gated_run": run_id}), encoding="utf-8")
+    return path
 
 
 def _report(dev: bool):
@@ -59,7 +67,7 @@ def test_a_gated_run_feeds_the_gate_by_the_same_rule(tmp_path):
     _write(runs / "dddddddddddd.json", _report(dev=False))
     _write(runs / "eeeeeeeeeeee.meta.json", {"backend": "claude_cli"})
     _write(runs / "eeeeeeeeeeee.json", _report(dev=True))
-    payload = metrics.build(runs=runs)
+    payload = metrics.build(runs=runs, dashboard=_dashboard(tmp_path, "dddddddddddd"))
     assert payload["gate"]["run_id"] == "dddddddddddd" and payload["gated_runs"] == ["dddddddddddd"]
     suff = next(r for r in payload["gate"]["rows"]
                 if r["metric"] == "sufficiency_at_10" and r["scope"] == "aggregate")  # fmt: skip
@@ -180,10 +188,9 @@ def test_dashboard_uses_validated_saved_judgments_without_rewriting(tmp_path, mo
         "subset": {"items": 1, "sha256": "s"},
     }
     _write(runs / f"{rid}.meta.json", meta)
-    _write(
-        runs / f"{rid}.json",
-        {**_report(False), **{k: v for k, v in meta.items() if k != "item_order"}},
-    )
+    report = {**_report(False), **{k: v for k, v in meta.items() if k != "item_order"}}
+    report["columns"]["aggregate"]["items"] = 1
+    _write(runs / f"{rid}.json", report)
     (runs / f"{rid}.results.jsonl").write_text(json.dumps(result) + "\n")
     monkeypatch.setattr(
         run,
@@ -213,7 +220,9 @@ def test_dashboard_uses_validated_saved_judgments_without_rewriting(tmp_path, mo
     )
     before = {p.name: p.read_bytes() for p in runs.iterdir()}
 
-    payload = metrics.build(runs=runs, baseline_path=tmp_path / "missing.json")
+    payload = metrics.build(
+        runs=runs, dashboard=_dashboard(tmp_path, rid), baseline_path=tmp_path / "missing.json"
+    )
 
     row = next(r for r in payload["gate"]["rows"] if r["metric"] == "answer_correctness")
     assert row["value"] == 0.8
@@ -245,6 +254,7 @@ def test_dashboard_does_not_use_stale_correctness_when_sidecar_is_invalid(tmp_pa
     }
     _write(runs / f"{rid}.meta.json", meta)
     report = {**_report(False), **{k: v for k, v in meta.items() if k != "item_order"}}
+    report["columns"]["aggregate"]["items"] = 1
     report["columns"]["aggregate"]["answer_correctness"] = {
         "complete": True,
         "normalized_mean": 1.0,
@@ -255,7 +265,40 @@ def test_dashboard_does_not_use_stale_correctness_when_sidecar_is_invalid(tmp_pa
     monkeypatch.setattr(eval_run, "load_datasets", lambda *args: ({"a": item}, datasets))
     monkeypatch.setattr(eval_run, "build_report", lambda *args: report)
 
-    payload = metrics.build(runs=runs, baseline_path=tmp_path / "missing.json")
+    payload = metrics.build(
+        runs=runs, dashboard=_dashboard(tmp_path, rid), baseline_path=tmp_path / "missing.json"
+    )
 
     row = next(r for r in payload["gate"]["rows"] if r["metric"] == "answer_correctness")
     assert row["status"] == "pending" and row["value"] is None
+
+
+def test_head_run_does_not_depend_on_file_mtimes(tmp_path):
+    runs = tmp_path / "runs"
+    runs.mkdir()
+    for rid in ("aaaaaaaaaaaa", "bbbbbbbbbbbb"):
+        _write(runs / f"{rid}.meta.json", {"backend": "anthropic_api"})
+        _write(runs / f"{rid}.json", _report(dev=False))
+    dashboard = _dashboard(tmp_path, "aaaaaaaaaaaa")
+    heads = []
+    for older, newer in (("aaaaaaaaaaaa", "bbbbbbbbbbbb"), ("bbbbbbbbbbbb", "aaaaaaaaaaaa")):
+        os.utime(runs / f"{older}.meta.json", (1_000_000, 1_000_000))
+        os.utime(runs / f"{newer}.meta.json", (2_000_000, 2_000_000))
+        heads.append(metrics.build(runs=runs, dashboard=dashboard)["gate"]["run_id"])
+    assert heads == ["aaaaaaaaaaaa", "aaaaaaaaaaaa"]
+
+
+def test_a_stopped_run_is_neither_gated_nor_the_head(tmp_path):
+    runs = tmp_path / "runs"
+    runs.mkdir()
+    _write(runs / "aaaaaaaaaaaa.meta.json", {"backend": "anthropic_api", "item_order": ["a", "b"]})
+    (runs / "aaaaaaaaaaaa.results.jsonl").write_text(json.dumps({"item_id": "a"}) + "\n")
+    _write(runs / "bbbbbbbbbbbb.meta.json", {"backend": "anthropic_api"})
+    _write(runs / "bbbbbbbbbbbb.json", _report(dev=False))
+    payload = metrics.build(runs=runs, dashboard=_dashboard(tmp_path, "aaaaaaaaaaaa"))
+    assert payload["gated_runs"] == ["bbbbbbbbbbbb"]
+    assert payload["gate"]["run_id"] is None and not payload["gate"]["passed"]
+    assert payload["gate"]["reason"] == (
+        "configured gated run aaaaaaaaaaaa is not a complete gated run"
+    )
+    assert "aaaaaaaaaaaa" not in json.dumps(payload["development_runs"])

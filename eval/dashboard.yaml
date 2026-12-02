@@ -4,6 +4,10 @@
 # The model-free retrieval run the README and the dashboard quote (F-136, F-139).
 current_retrieval_run: 7fa009acac95
 
+# The gated eval run behind the dashboard gate table (README "Where the gate
+# stands"). Named, not inferred: a checkout does not preserve file mtimes.
+current_gated_run: e3e380984bad
+
 # What waits on the owner, with its finding ids (README "What waits on the owner").
 owner_blocked:
   - item: API key for CI runs, the fast-eval baseline, a priced run, the deliberate-regression PR and its screenshot
