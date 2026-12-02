@@ -78,6 +78,7 @@ def test_resume_rejects_different_retrieval_weights(tmp_path, monkeypatch):
         "datasets": {str(dataset): hashlib.sha256(dataset.read_bytes()).hexdigest()},
         "retrieval": {"weights": {"dense": 1.0, "sparse": 1.0}},
         "item_order": ["item1"],
+        "pipeline_sources_sha256": "test",
     }
     (run_dir / "testid.meta.json").write_text(json.dumps(metadata))
     override = tmp_path / "override.yaml"

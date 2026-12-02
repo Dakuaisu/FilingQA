@@ -30,11 +30,13 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import subprocess
 import sys
 import time
 import uuid
 from collections import Counter
 from datetime import UTC, datetime
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
 import yaml
@@ -147,6 +149,53 @@ STAGES = {
     "pre-rerank list per query (RRF over a comparison's sub-queries), reranked lists beside",
 }
 
+LIBRARIES = ("torch", "sentence-transformers", "transformers", "tokenizers", "numpy", "lxml")
+
+
+def dependency_versions() -> dict[str, str | None]:
+    versions: dict[str, str | None] = {}
+    for name in LIBRARIES:
+        try:
+            versions[name] = version(name)
+        except PackageNotFoundError:
+            versions[name] = None
+    return versions
+
+
+def source_provenance(synonyms: str | None) -> dict:
+    """Hash run inputs from the worktree, including unstaged source changes."""
+    dirs = ("api", "eval/metrics", "eval/judge")
+    names = {p.relative_to(REPO_ROOT).as_posix() for d in dirs
+             for p in (REPO_ROOT / d).rglob("*.py")}  # fmt: skip
+    names.update(("api/config.yaml", "eval/concepts.yaml", "eval/templates.yaml",
+                  "eval/pricing.yaml", "eval/pipeline.py", "eval/runner.py",
+                  "eval/golden_policy.py", "scripts/eval_run.py", "pyproject.toml"))  # fmt: skip
+    if synonyms:
+        names.add(synonyms)
+    files = [(name, hashlib.sha256((REPO_ROOT / name).read_bytes()).hexdigest())
+             for name in sorted(names)]  # fmt: skip
+
+    def git(*args: str) -> str:
+        return subprocess.run(
+            ["git", "--no-optional-locks", *args], cwd=REPO_ROOT,
+            capture_output=True, text=True, check=True,
+        ).stdout.strip()  # fmt: skip
+
+    commit, dirty = None, None
+    try:
+        if Path(git("rev-parse", "--show-toplevel")).resolve() == REPO_ROOT.resolve():
+            commit = git("rev-parse", "HEAD")
+            # Scope to pipeline sources (including deleted sources), so writing
+            # run results does not change the fingerprint on its own.
+            dirty = bool(git("status", "--porcelain", "--", *dirs, *sorted(names)))
+    except (OSError, subprocess.CalledProcessError):
+        pass  # source bytes still identify a run in a Git-less image/export
+    return {
+        "git_commit": commit,
+        "pipeline_dirty": dirty,
+        "pipeline_sources_sha256": hashlib.sha256(json.dumps(files).encode()).hexdigest(),
+    }
+
 
 def current_meta(gen: dict, run_cfg: dict, datasets: dict | None = None,
                  replay: bool = False) -> dict:  # fmt: skip
@@ -207,6 +256,9 @@ def current_meta(gen: dict, run_cfg: dict, datasets: dict | None = None,
         meta["router"] = router()
         meta["model_requested"] = {t: gen[t] for t in ("tier_small", "tier_large")}
         meta["templates_sha256"] = hashlib.sha256(TEMPLATES.read_bytes()).hexdigest()
+    if not replay:
+        meta.update(source_provenance((meta.get("verification") or {}).get("concept_synonyms")))
+        meta["dependency_versions"] = dependency_versions()
     return meta
 
 
@@ -614,6 +666,10 @@ def main() -> None:
             out.parent.mkdir(parents=True, exist_ok=True)
             out.write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8")
         return
+    if arg("--resume") and not saved.get("pipeline_sources_sha256"):
+        raise SystemExit(
+            f"run {prior_id} cannot resume: missing pipeline_sources_sha256 provenance"
+        )
     replay = bool(arg("--rescore") or arg("--reverify"))
     meta = (current_meta(gen, run_cfg, datasets, replay=True) if replay
             else current_meta(gen, run_cfg, datasets))  # fmt: skip

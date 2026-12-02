@@ -165,7 +165,8 @@ def test_baseline_refuses_partial_resume_before_model_call(tmp_path, monkeypatch
     from eval.golden_policy import GOLDEN_V1_SHA256
 
     datasets = {"/fixture/golden_v1.jsonl": GOLDEN_V1_SHA256}
-    saved = {"datasets": datasets, "item_order": ["a"], "run_id": "synthetic", "k": 10}
+    saved = {"datasets": datasets, "item_order": ["a"], "run_id": "synthetic", "k": 10,
+             "pipeline_sources_sha256": "test"}  # fmt: skip
     (tmp_path / "synthetic.meta.json").write_text(json.dumps(saved))
     monkeypatch.setattr(eval_run, "eval_run", lambda: {"runs_dir": str(tmp_path)})
     monkeypatch.setattr(eval_run, "generation", lambda: {"backend": "claude_cli"})
@@ -189,6 +190,7 @@ def test_complete_golden_cli_resume_can_write_baseline(tmp_path, monkeypatch):
         "item_order": ["a"],
         "run_id": "synthetic",
         "k": 10,
+        "pipeline_sources_sha256": "test",
     }
     (tmp_path / "synthetic.meta.json").write_text(json.dumps(saved))
     (tmp_path / "synthetic.results.jsonl").write_text(json.dumps({"item_id": "a"}) + "\n")
@@ -229,6 +231,27 @@ def test_saved_run_loads_selected_dataset_before_work(tmp_path, monkeypatch, mod
     monkeypatch.setattr(sys, "argv", argv)
     eval_run.main()
     assert list(seen[0]) == ["chosen"]
+
+
+@pytest.mark.parametrize("change", ["pipeline_sources_sha256", "dependency_versions", "legacy"])
+def test_resume_requires_matching_pipeline_provenance(change, tmp_path, monkeypatch):
+    meta = {"pipeline_sources_sha256": "original", "dependency_versions": {"torch": "1"}}
+    path = tmp_path / "test.meta.json"
+    saved = dict(meta)
+    if change == "legacy":
+        saved.pop("pipeline_sources_sha256")
+        expected = "missing pipeline_sources_sha256"
+    else:
+        saved[change] = "different"
+        expected = change
+    path.write_text(json.dumps(saved))
+    monkeypatch.setattr(eval_run, "eval_run", lambda: {"runs_dir": str(tmp_path)})
+    monkeypatch.setattr(eval_run, "load_datasets", lambda *args: ({}, {}))
+    monkeypatch.setattr(eval_run, "current_meta", lambda *args: meta)
+    monkeypatch.setattr(sys, "argv", ["eval_run", "--resume", "test"])
+    with pytest.raises(SystemExit, match=expected):
+        eval_run.main()
+    assert list(tmp_path.iterdir()) == [path]
 
 
 @pytest.mark.parametrize(

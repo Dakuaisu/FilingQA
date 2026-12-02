@@ -97,6 +97,8 @@ def test_effective_config_and_run_metadata_record_overrides(prose, monkeypatch):
     assert meta["model_requested"] == {"tier_small": "test-small", "tier_large": "test-large"}
     assert meta["verification"]["prose_check"] == prose
     assert meta["router"]["tier"] == "tier_small"
+    assert set(meta["dependency_versions"]) == set(eval_run.LIBRARIES)
+    assert meta["dependency_versions"]["torch"]
 
 
 def test_invalid_prose_override_is_rejected(config_file, monkeypatch):
