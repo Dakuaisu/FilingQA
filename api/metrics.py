@@ -106,6 +106,7 @@ def build(runs: Path = RUNS, dashboard: Path = DASHBOARD, thresholds_path: Path 
     elif head not in gated:
         head, reason = None, f"configured gated run {head} is not a complete gated run"
     report = _load(runs / f"{head}.json") if head else None
+    not_rebuilt = None
     if head and (runs / f"{head}.judge.jsonl").exists():
         from scripts.eval_run import load_datasets, rebuild_report
 
@@ -113,13 +114,18 @@ def build(runs: Path = RUNS, dashboard: Path = DASHBOARD, thresholds_path: Path 
         try:
             items, _ = load_datasets(None, saved["datasets"])
             report = rebuild_report(runs, head, items)
-        except (OSError, KeyError, ValueError, SystemExit):
+        except (OSError, KeyError, ValueError, SystemExit) as exc:
+            not_rebuilt = f"{type(exc).__name__}: {exc}".replace(f"{REPO_ROOT}/", "")
             report.pop("answer_correctness", None)
             for column in report.get("columns", {}).values():
                 if column is not None:
                     column.pop("answer_correctness", None)
     baseline = _load(baseline_path) if baseline_path.exists() else None
     table = compare.rows(report, thresholds, baseline)
+    if not_rebuilt:
+        for row in table:
+            if row["metric"] == "answer_correctness" and row["status"] == "pending":
+                row["why"] = f"pending: judged report not rebuilt ({not_rebuilt})"
     return {
         "gate": {"passed": compare.passed(table), "run_id": head, "reason": reason,
                  "rows": table},

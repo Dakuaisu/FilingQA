@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 
 import yaml
 
@@ -269,8 +270,31 @@ def test_dashboard_does_not_use_stale_correctness_when_sidecar_is_invalid(tmp_pa
         runs=runs, dashboard=_dashboard(tmp_path, rid), baseline_path=tmp_path / "missing.json"
     )
 
-    row = next(r for r in payload["gate"]["rows"] if r["metric"] == "answer_correctness")
-    assert row["status"] == "pending" and row["value"] is None
+    rows = [r for r in payload["gate"]["rows"] if r["metric"] == "answer_correctness"]
+    assert rows and all(r["status"] == "pending" and r["value"] is None for r in rows)
+    why = "pending: judged report not rebuilt (ValueError: invalid, duplicate, foreign or "
+    assert all(r["why"] == why + "mismatched judge record: 'foreign')" for r in rows)
+
+
+def test_judged_run_from_another_checkout_keeps_its_answer_correctness(tmp_path):
+    from eval.golden_policy import GOLDEN_V1_SHA256
+
+    rid = "e3e380984bad"
+    tables = []
+    for name, key in (("as_committed", None), ("moved", "/no/clone/eval/datasets/golden_v1.jsonl")):
+        runs = tmp_path / name
+        runs.mkdir()
+        for suffix in (".json", ".judge.jsonl", ".meta.json", ".results.jsonl"):
+            shutil.copy(REPO_ROOT / "eval" / "runs" / f"{rid}{suffix}", runs)
+        if key:
+            meta = json.loads((runs / f"{rid}.meta.json").read_text(encoding="utf-8"))
+            _write(runs / f"{rid}.meta.json", {**meta, "datasets": {key: GOLDEN_V1_SHA256}})
+        payload = metrics.build(runs=runs, dashboard=_dashboard(tmp_path, rid))
+        assert payload["gate"]["run_id"] == rid
+        tables.append(payload["gate"]["rows"])
+    correctness = [r for r in tables[1] if r["metric"] == "answer_correctness"]
+    assert correctness and all(r["value"] is not None for r in correctness)
+    assert tables[0] == tables[1]
 
 
 def test_head_run_does_not_depend_on_file_mtimes(tmp_path):
