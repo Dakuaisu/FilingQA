@@ -25,6 +25,7 @@ from api.config import REPO_ROOT, eval_run, generation, load_env
 from api.db import connect
 from api.generate.generator import DEV_BACKENDS, UNPRICED_BACKENDS
 from api.index.embed import EmbeddingCheckError
+from api.verify.verdict import is_figure, prose_number_rejected
 from eval.metrics.cost import UNPRICED_NA, cost_per_query
 
 FREEZE_FILE = REPO_ROOT / "api" / "corpus_freeze.yaml"
@@ -135,7 +136,11 @@ def build_response(r: dict, chunks: dict[str, dict], latency_ms: int, prices: di
                 "nearest_evidence": [{"chunk_id": c, "excerpt": excerpt(chunks[c]["text"]),
                                       "rerank_score": None} for c in near if c in chunks],
                 "claims": [], "citations": []}  # fmt: skip
-    shown = r["claims_post"] if r.get("claims_post") is not None else (r.get("claims_pre") or [])
+    shown = r.get("claims_post")
+    if shown is None:
+        shown = [
+            c for c in r.get("claims_pre") or [] if is_figure(c) or not prose_number_rejected(c)
+        ]
     cited = sorted({x for c in shown for x in c["citations"]})
     return {**base, "answer": " ".join(c["text"].strip() for c in shown),
             "verification_pending": r["verdict"] == "PENDING_NLI",

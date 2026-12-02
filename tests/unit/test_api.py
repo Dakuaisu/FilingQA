@@ -94,6 +94,20 @@ def test_abstention_and_pending_verdicts():
     assert body["verification_pending"] and body["confidence"] is None and body["answer"]
 
 
+def test_pending_response_does_not_show_prose_figures_without_numeric_verification():
+    bad = {
+        **CLAIM,
+        "claim_id": "bad",
+        "figure": None,
+        "text": "A synthetic unverified amount.",
+        "checks": {"numbers_grounded": True, "nli_skipped_for_number": True},
+    }
+    r = record("PENDING_NLI", claims_pre=[CLAIM, bad], claims_post=None)
+    body = server.build_response(r, {CHUNK["chunk_id"]: CHUNK}, 10, {})
+    assert body["verdict"] == "PENDING_NLI"
+    assert [c["claim_id"] for c in body["claims"]] == [CLAIM["claim_id"]]
+
+
 def test_error_contract(client, monkeypatch):
     c, _ = client
     assert c.post("/api/v1/query", json={}).status_code == 400
