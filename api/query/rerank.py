@@ -37,12 +37,17 @@ def machine() -> dict:
 
     import torch
 
-    def sysctl(name: str) -> str:
-        r = subprocess.run(["sysctl", "-n", name], capture_output=True, text=True, check=False)
-        return r.stdout.strip()
+    def probe(*cmd: str) -> str:
+        # sysctl keys and system_profiler are macOS tools; elsewhere the field is unknown.
+        try:
+            return subprocess.run(cmd, capture_output=True, text=True, check=False).stdout
+        except OSError:
+            return ""
 
-    gpu = subprocess.run(["system_profiler", "SPDisplaysDataType"], capture_output=True,
-                         text=True, check=False).stdout  # fmt: skip
+    def sysctl(name: str) -> str:
+        return probe("sysctl", "-n", name).strip()
+
+    gpu = probe("system_profiler", "SPDisplaysDataType")
     chip = next(
         (ln.split(":", 1)[1].strip() for ln in gpu.splitlines() if "Chipset Model" in ln), ""
     )
@@ -51,8 +56,8 @@ def machine() -> dict:
     mem = sysctl("hw.memsize")
     return {
         "torch": torch.__version__, "platform": platform.platform(),
-        "cpu": sysctl("machdep.cpu.brand_string") or platform.processor(),
-        "gpu": f"{chip} ({cores} GPU cores)" if chip else "",
+        "cpu": sysctl("machdep.cpu.brand_string") or platform.processor() or None,
+        "gpu": f"{chip} ({cores} GPU cores)" if chip else None,
         "ram_gb": round(int(mem) / 2**30, 1) if mem.isdigit() else None,
         "mps_available": torch.backends.mps.is_available(),
     }  # fmt: skip

@@ -31,3 +31,19 @@ def test_rerank_scores_every_candidate_in_one_pass():
     assert calls == [(3, 3)] and secs >= 0
     assert [c for c, _ in ranked] == ["a", "c", "b"]
     assert ranked[0][1] == sigmoid(2.0)
+
+
+def test_machine_reports_unknown_fields_where_the_macos_probes_are_missing(monkeypatch):
+    import platform
+    import subprocess
+
+    from api.query.rerank import machine
+
+    def missing(cmd, **kwargs):
+        raise FileNotFoundError(2, "No such file or directory", cmd[0])
+
+    monkeypatch.setattr(subprocess, "run", missing)
+    monkeypatch.setattr(platform, "processor", lambda: "")
+    m = machine()
+    assert m["gpu"] is None and m["ram_gb"] is None and m["cpu"] is None
+    assert m["torch"] and m["platform"] and isinstance(m["mps_available"], bool)
