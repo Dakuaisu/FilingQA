@@ -127,7 +127,8 @@ class _Facts:
     def facts(self, ticker, tags):
         assert ticker == "AAPL"
         rev = Decimal("391035000000")
-        return [(ACC, date(2024, 9, 28), rev, "USD")] if "us-gaap:Revenues" in tags else []
+        facts = [(ACC, date(2024, 9, 28), rev, "USD", date(2023, 10, 1))]
+        return facts if "us-gaap:Revenues" in tags else []
 
 
 def offline_gate() -> Gate:

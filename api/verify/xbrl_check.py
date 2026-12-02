@@ -12,7 +12,8 @@ from decimal import Decimal
 
 import yaml
 
-from api.query.router import LABEL, QUARTERS, dates_in
+from api.query.router import LABEL, dates_in, quarter_label
+from api.verify.grounding import is_per_share
 
 WORD = re.compile(r"[^a-z0-9&()\- ]+")
 
@@ -54,7 +55,7 @@ def period_ends_for(period: str | None, ticker: str,
     if not m:
         return []
     fy = int(m.group(3))
-    q = int(m.group(1)) if m.group(1) else QUARTERS.get((m.group(2) or "").lower())
+    q = quarter_label(m)
     q = None if q == 4 else q
     return sorted({pe for t, pe, y, fq in filings if t == ticker and y == fy and fq == q})
 
@@ -66,16 +67,28 @@ def claim_kind(figure: dict, text: str) -> str | None:
     """monetary | per_share | shares, or None (percent: not checked)."""
     if (figure.get("unit") or "") == "percent":
         return None
-    words = f"{text} {figure.get('concept') or ''}".lower()
-    if "per share" in words or re.search(r"\beps\b", words):
+    if is_per_share(figure, text):
         return "per_share"
     return "monetary" if figure.get("currency") else "shares"
 
 
-def of_kind(facts: list[tuple], kind: str) -> list[tuple[str, date, Decimal]]:
+Fact = tuple[str, date, Decimal, str, date | None]
+
+
+def of_kind(
+    facts: list[Fact], kind: str, period: str | None = None
+) -> list[tuple[str, date, Decimal]]:
     """(accession, period_end, value) of facts whose unit is of `kind`; facts are
-    (accession, period_end, value, unit)."""
-    return [(a, pe, v) for a, pe, v, u in facts if FACT_KINDS.get(u) == kind]
+    (accession, period_end, value, unit, period_start). Explicit quarters exclude
+    overlapping YTD and annual facts. Instant facts still use the period end."""
+    label = LABEL.fullmatch((period or "").strip())
+    quarterly = label is not None and quarter_label(label) is not None
+    return [
+        (a, pe, v)
+        for a, pe, v, u, start in facts
+        if FACT_KINDS.get(u) == kind
+        and (not quarterly or start is None or 80 <= (pe - start).days <= 100)
+    ]
 
 
 def printed_interval(figure: dict) -> tuple[Decimal, Decimal] | None:
@@ -144,16 +157,16 @@ class XbrlIndex:
 
     def __init__(self, conn):
         self.conn = conn
-        self.cache: dict[tuple[str, str], list[tuple[str, date, Decimal, str]]] = {}
+        self.cache: dict[tuple[str, str], list[Fact]] = {}
         self.cik = dict(conn.execute("SELECT ticker, cik FROM companies").fetchall())
 
-    def facts(self, ticker: str, tags: list[str]) -> list[tuple[str, date, Decimal, str]]:
+    def facts(self, ticker: str, tags: list[str]) -> list[Fact]:
         out = []
         for tag in tags:
             key = (self.cik[ticker], tag)
             if key not in self.cache:
                 self.cache[key] = [tuple(r) for r in self.conn.execute(
-                    "SELECT accession, period_end, value, unit FROM xbrl_facts "
+                    "SELECT accession, period_end, value, unit, period_start FROM xbrl_facts "
                     "WHERE cik = %s AND concept = %s", key).fetchall()]  # fmt: skip
             out += self.cache[key]
         return out

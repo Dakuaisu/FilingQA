@@ -82,11 +82,12 @@ class Gate:
             why = "no concept" if not tags else "citations span companies"
             return {**base, "status": "no_fact", "period_ok": None, "why": why}
         ticker = tickers.pop()
-        ends = period_ends_for(claim["figure"].get("period"), ticker, self.filings)
+        period = claim["figure"].get("period")
+        ends = period_ends_for(period, ticker, self.filings)
         if not ends:
             return {**base, "status": "no_fact", "period_ok": None, "why": "period unresolved"}
         cited = {accession_of(c) for c in claim["citations"]}
-        facts = of_kind(self.xbrl.facts(ticker, tags), kind)
+        facts = of_kind(self.xbrl.facts(ticker, tags), kind, period)
         out = classify(Decimal(f.value), cited, ends, facts, self.tol,
                        printed_interval(claim["figure"]))  # fmt: skip
         return {**base, **out, "period_ends": [e.isoformat() for e in ends]}

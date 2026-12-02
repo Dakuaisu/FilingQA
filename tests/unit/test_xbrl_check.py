@@ -74,12 +74,25 @@ def test_unit_kind_must_match_before_a_contradiction_is_possible():
     assert claim_kind(rev, "Revenue was $391,035 million.") == "monetary"
     shares = {"value": 15, "unit": "billions", "currency": None, "concept": "Shares outstanding"}
     assert claim_kind(shares, "15 billion shares.") == "shares"
-    facts = [(K24, date(2024, 9, 28), Decimal("7286000000"), "USD"),
-             (K24, date(2024, 9, 28), Decimal("6.11"), "USD/shares")]  # fmt: skip
+    facts = [
+        (K24, date(2024, 9, 28), Decimal("7286000000"), "USD", None),
+        (K24, date(2024, 9, 28), Decimal("6.11"), "USD/shares", date(2023, 10, 1)),
+    ]
     assert of_kind(facts, "per_share") == [(K24, date(2024, 9, 28), Decimal("6.11"))]
     # A per-share claim never meets the dollar fact: no fact, not a contradiction.
     assert classify(Decimal("7.0"), {K24}, [date(2024, 9, 28)], of_kind(facts[:1], "per_share"),
                     0.5)["status"] == "no_fact"  # fmt: skip
+
+
+def test_q4_ignores_annual_facts_even_if_they_share_the_same_period_end():
+    end = date(2025, 1, 26)
+    q4_value = Decimal("39331000000")
+    annual = ("k", end, Decimal("130497000000"), "USD", date(2024, 1, 29))
+    quarterly = ("k", end, q4_value, "USD", date(2024, 10, 28))
+    no_q4 = of_kind([annual], "monetary", "Q4 FY2025")
+    assert classify(q4_value, {"k"}, [end], no_q4, 0.5)["status"] == "no_fact"
+    q4 = of_kind([annual, quarterly], "monetary", "fourth quarter of fiscal 2025")
+    assert classify(q4_value, {"k"}, [end], q4, 0.5)["status"] == "verified"
 
 
 def test_f129_a_claim_is_read_at_its_printed_precision():
