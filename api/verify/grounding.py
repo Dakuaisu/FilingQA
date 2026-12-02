@@ -18,6 +18,7 @@ from eval.metrics.numeric import FIGURE, FIGURE_UNITS, SCALE_WORDS, mask
 
 CAPTION = re.compile(r"^\[Table:[^\n]*\|\s*in\s+(thousands|millions|billions)\b", re.I | re.M)
 EXCEPT_PER_SHARE = re.compile(r"except\s+(?:for\s+)?per[\s-]share", re.I)
+PER_SHARE = re.compile(r"\b(?:per[\s-]+share|eps)\b", re.I)
 PERIOD = re.compile(
     r"\b(?:Q[1-4]|FY\s?'?\d{2,4}|fiscal\s+(?:year\s+)?\d{4}|(?:19|20)\d{2}|"
     r"(?:year|quarter|months|weeks)\s+ended)\b"
@@ -133,19 +134,25 @@ def unscaled_in(n: Num, chunks: dict[str, ChunkNumbers]) -> list[str]:
     ]
 
 
-def unit_ok(figure: dict | None, chunks: dict[str, ChunkNumbers]) -> bool | None:
+def is_per_share(figure: dict, text: str) -> bool:
+    return bool(PER_SHARE.search(f"{text} {figure.get('concept') or ''}"))
+
+
+def unit_ok(figure: dict | None, chunks: dict[str, ChunkNumbers], text: str) -> bool | None:
     """The figure object's scaled value is printed at that scale in a cited chunk.
     None when the claim has no figure object."""
     f = figure_value(figure)
     if f is None:
         return None
+    ones = (figure.get("unit") or "").lower() == "ones"
+    per_share = ones and is_per_share(figure, text)
     for c in chunks.values():
         if f.pct:
             if f.value in c.pct:
                 return True
             continue
-        as_is = f.value in c.raw and (
-            c.except_per_share or (not c.scaled and (figure.get("unit") or "") == "ones")
+        as_is = (ones and f.value in c.unscaled) or (
+            per_share and c.except_per_share and f.value in c.raw
         )
         if f.value in c.scaled or (f.value == 0 and c.zero_span) or as_is:
             return True
@@ -212,7 +219,7 @@ def ground_answer(claims: list[dict], chunk_text: dict[str, str],
                          "pct": x["num"].pct, "grounded_in": x["in"], "how": how})  # fmt: skip
         c = r["claim"]
         fv = figure_value(c.get("figure"))
-        unit = unit_ok(c.get("figure"), r["cited"])
+        unit = unit_ok(c.get("figure"), r["cited"], c["text"])
         if unit is False and fv is not None:
             hows = {
                 n["how"] for n in nums if Decimal(n["value"]) == fv.value and n["pct"] == fv.pct

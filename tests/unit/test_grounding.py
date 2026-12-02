@@ -77,6 +77,11 @@ def test_per_share_figures_in_a_millions_table_that_says_except_per_share():
            "concept": "EPS diluted"}  # fmt: skip
     r = one("Diluted EPS was $1.08 for Q2 FY2027.", fig, {"e": EPS})
     assert r["numbers_grounded"] and r["unit_ok"]
+    chunks = {"e": EPS + "\n| Net income | 7,286 |"}
+    amount = {**FIG, "unit": "ones", "concept": "Net income"}
+    dropped_scale = one("Net income was $7,286 in fiscal 2024.", amount, chunks)
+    assert dropped_scale["numbers_grounded"] and dropped_scale["unit_ok"] is False
+    assert one("Diluted EPS was $1.08 for Q2 FY2027.", fig, chunks)["unit_ok"] is True
 
 
 def test_prose_scale_words_and_percentages():
@@ -86,6 +91,17 @@ def test_prose_scale_words_and_percentages():
     assert r["numbers_grounded"] and r["unit_ok"]
     assert one("Revenue grew 2% in fiscal 2024.", None, {"p": PROSE})["numbers_grounded"]
     assert not one("Revenue grew 3% in fiscal 2024.", None, {"p": PROSE})["numbers_grounded"]
+
+
+def test_grounding_reads_percent_words_and_ignores_years_with_punctuation():
+    amount = {**FIG, "value": 9.2, "unit": "billions", "concept": "Pretax income"}
+    r = one("Pretax income was $9.2 billion for the first nine months of 2025.",
+            amount, {"p": "Income before taxes was $9.2 billion."})  # fmt: skip
+    assert r["numbers_grounded"] and [n["printed"] for n in r["numbers"]] == ["$9.2 billion"]
+    for claim_pct, printed_pct in (("13 percent", "13%"), ("13%", "13 percent")):
+        assert one(f"The rate was {claim_pct}.", chunks={"p": f"The rate was {printed_pct}."})[
+            "numbers_grounded"
+        ]
 
 
 def test_f82_zero_is_grounded_by_a_nil_span_not_by_any_dash():
