@@ -11,6 +11,7 @@ from dataclasses import asdict
 
 from api.generate.generator import DEV_BACKENDS, UNPRICED_BACKENDS
 from api.verify.verdict import prose_number_rejected
+from eval.golden_policy import complete_golden_report
 from eval.metrics.abstention import rates, two_by_two
 from eval.metrics.cost import cost_per_query, tokens
 from eval.metrics.generation import NA, generation_metrics
@@ -183,19 +184,20 @@ def build_report(items: dict, results: list[dict], meta: dict, k: int, nli_thres
     """`items`: item_id -> item; `results`: one per answered item, with retrieved,
     retrieved_post_rerank (or None), answer {text, claims, abstained}, verdict and
     served model; `meta`: backend, run_id, dataset files, retrieval stage."""
-    by_source = {s: [r for r in results if items[r["item_id"]]["source"] == s] for s in SOURCES}
-    from eval.golden_policy import eligible_report
-
+    by_source = {s: [] for s in SOURCES}
+    for r in results:
+        source = items[r["item_id"]]["source"]
+        if source == "aggregate":
+            raise ValueError("'aggregate' is reserved for the overall report column")
+        by_source.setdefault(source, []).append(r)
     unpriced = meta["backend"] in UNPRICED_BACKENDS
-    dev = not eligible_report(meta) if "datasets" in meta else meta["backend"] in DEV_BACKENDS
     prose_check = (meta.get("verification") or {}).get("prose_check")
     handwritten: dict[str, list[dict]] = {}
     for result in by_source["handwritten"]:
         kind = items[result["item_id"]]["question_type"]
         handwritten.setdefault(kind, []).append(result)
-    return {
+    report = {
         **meta,
-        "development_run": dev,
         "k": k,
         "served_models": dict(Counter(r["model_served"] for r in results)),
         "anomalies": anomalies(results),
@@ -222,6 +224,11 @@ def build_report(items: dict, results: list[dict], meta: dict, k: int, nli_thres
             "aggregate": _slice(items, results, k, nli_threshold, unpriced, prose_check),
         },
     }
+    report["development_run"] = (
+        not complete_golden_report(report) or len({r["item_id"] for r in results}) != len(results)
+        if "datasets" in meta else meta["backend"] in DEV_BACKENDS
+    )  # fmt: skip
+    return report
 
 
 def verdict_by_correctness(items: dict, results: list[dict]) -> dict:
@@ -348,7 +355,7 @@ def format_report(report: dict) -> str:
             ("  cache-read tokens", lambda c: (c.get("tokens") or {}).get("cache_read_tokens")),
             ("  cache-creation tokens",
              lambda c: (c.get("tokens") or {}).get("cache_creation_tokens")),
-            ("Numeric accuracy (gated)", lambda c: c["numeric"]["numeric_accuracy"]),
+             ("Numeric accuracy (reported)", lambda c: c["numeric"]["numeric_accuracy"]),
             ("  numeric items scored", lambda c: c["numeric"]["n"]),
             ("  excluded unit_scale_unknown",
              lambda c: c["numeric"]["excluded"].get("unit_scale_unknown", 0)),
@@ -379,15 +386,20 @@ def format_report(report: dict) -> str:
             ("Over-abstention rate", lambda c: c["abstention"]["over_abstention_rate"]),
             ("Abstention F1", lambda c: c["abstention"]["abstention_f1"])]  # fmt: skip
     cols = report["columns"]
-    lines.append(f"{'metric':32}" + "".join(f"{c:>17}" for c in COLUMNS))
+    columns = (*[c for c in cols if c != "aggregate"], "aggregate")
+    lines.append(f"{'metric':32}" + "".join(f"{c:>17}" for c in columns))
     for name, get in rows:
-        cells = [_fmt(get(cols[c])) if cols[c] else "-" for c in COLUMNS]
+        cells = [_fmt(get(cols[c])) if cols[c] else "-" for c in columns]
         lines.append(f"{name:32}" + "".join(f"{x:>17}" for x in cells))
     gap = report.get("natural_phrasing_gap", "pending definition (F-20)")
     lines.append(f"natural_phrasing_gap: {gap}")
     if "answer_correctness" in report:
         correctness = report["answer_correctness"]
         lines.append(f"answer correctness ({correctness['scale']}):")
+        if "judges" in correctness:
+            lines.append(f"  judge identities: {correctness['judges']}")
+            lines.append(f"  same-family judgments: {correctness['same_family_judgments']}; "
+                         f"unconfirmed family: {correctness['unknown_judge_family']}")  # fmt: skip
         for scope, summary in [
             ("aggregate", correctness["aggregate"]),
             *correctness["by_source"].items(),
@@ -399,7 +411,7 @@ def format_report(report: dict) -> str:
                 f"mean score (1-5) {summary['mean_score']}; normalized mean {value}; "
                 f"share >=4 {summary['share_at_least_4']}"
             )
-    for source in COLUMNS:
+    for source in columns:
         if cols[source]:
             lines.append(f"abstention 2x2 {source}: {cols[source]['abstention'].get('counts')}")
     for kind, data in report.get("handwritten_question_types", {}).items():

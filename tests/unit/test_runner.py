@@ -65,7 +65,8 @@ def test_golden_cli_report_preserves_backend_model_and_unpriced_cost():
     from eval.golden_policy import GOLDEN_V1_SHA256
     from eval.metrics.cost import UNPRICED_NA
 
-    m = {**meta("claude_cli"), "datasets": {"/fixture/golden_v1.jsonl": GOLDEN_V1_SHA256}}
+    m = {**meta("claude_cli"), "datasets": {"/fixture/golden_v1.jsonl": GOLDEN_V1_SHA256},
+         "subset": {"items": len(RESULTS), "sha256": "synthetic"}}  # fmt: skip
     report = build_report(ITEMS, RESULTS, m, 10)
     assert report["backend"] == "claude_cli"
     assert report["model_requested"] == "m"
@@ -74,6 +75,20 @@ def test_golden_cli_report_preserves_backend_model_and_unpriced_cost():
     assert report["columns"]["aggregate"]["cost_per_query"] == UNPRICED_NA
     candidate = build_report(ITEMS, RESULTS, {**m, "datasets": {"candidate.jsonl": "x"}}, 10)
     assert candidate["development_run"] is True
+
+
+def test_incomplete_golden_report_is_development():
+    from eval.golden_policy import GOLDEN_V1_SHA256
+
+    m = {**meta("claude_cli"), "datasets": {"golden_v1.jsonl": GOLDEN_V1_SHA256}}
+    assert build_report(ITEMS, RESULTS[:1], m, 10)["development_run"] is True
+
+
+def test_heldout_results_have_an_explicit_column():
+    row = {**ITEMS["x1"], "source": "heldout"}
+    report = build_report({"x1": row}, RESULTS[:1], meta("claude_cli"), 10)
+    assert report["columns"]["heldout"]["items"] == 1
+    assert "heldout" in format_report(report)
 
 
 def test_partial_verdict_counts_as_answered():
