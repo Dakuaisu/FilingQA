@@ -814,11 +814,116 @@ no per-query price is available (F-134).
 | R-669 | aggregate natural_phrasing_gap, regression gate | `pending: hand-written natural-phrasing items (F-103)` | real | `eval/baselines/main_fast.json` | `e829152` |
 | R-670 | aggregate cost_per_query, regression gate | `pending: cost n/a (no per-query price)` | real | `eval/baselines/main_fast.json` | `e829152` |
 
-## Haiku 5.5 frozen evaluation — pending
+## Haiku 5.5 frozen evaluation — local results
 
 The published full and fast results above are historical Haiku 4.5 small-tier
-results. No Haiku 5.5 full or fast measurements, judge scores, or gate outcomes
-exist yet; no result rows are reserved or inferred. The [future run commands](../README.md#future-haiku-55-runs)
-pin `golden_v1` and the fast subset, keep Sonnet 5.5 as the large tier, and
-write new artifacts without replacing the historical results or baseline.
-Do not infer an apples-to-apples comparison from the shared dataset alone.
+results. The two runs below change the small tier to `claude-haiku-5-5` and keep
+`claude-sonnet-5-5` as the large tier. Values are rounded to three decimals; N/A
+means the report stores null, not zero. These rows have no R-nnn IDs yet.
+
+**Read these before comparing with Haiku 4.5:**
+
+- Both runs used one evaluator: `pipeline_sources_sha256`
+  `3b9bd3a8548be6a29f87eebc97fe11e50f1f71ddc7ee92d07d46b70483c79a19`. The run
+  metadata records commit `2f6b113` with `pipeline_dirty: true`: the changes
+  were uncommitted when the runs started and were committed afterwards as
+  `623ef4c..faebfac`, and `faebfac` has the same pipeline source hash. The
+  changes include verifier behaviour (XBRL period handling, prose-judge errors
+  stop the run instead of counting as unsupported). The evaluator therefore differs from the
+  one behind `13fc0fa4eb72` and `e3e380984bad`, so a difference between the 4.5
+  and 5.5 numbers is not attributable to the model alone.
+- Corpus: rebuild database, system identifier `7710731255823212587`; the
+  snapshot freeze check passed with zero mismatches before each run.
+- Inputs: `golden_v1` SHA-256 `7d17972f...4ec74a`, fast subset SHA-256
+  `2afc47d4...76fc696`, both verified before each run.
+- Both reports are `hardware_dependent`: reranking timed out and fell back to
+  fused order on 90/392 full-run items and 6/60 fast-run items.
+- Temperature was not pinned (F-60). Cost is N/A, not zero (F-134).
+- Correctness judge: `openai/gpt-6.2-sol` was requested for every judgment. The
+  judged reports store the served judge model as null; the client-side model
+  check is in the local, untracked `build/haiku55-fresh.ZZAC3t/judge-score.log`
+  and `build/haiku55-fast.Ho969t/judge.log`.
+
+### Full run `89e7ef633136` (392 items)
+
+Artifacts: `eval/runs/89e7ef633136.json`, `eval/runs/89e7ef633136.judged.json`.
+Generator recorded per item: `claude-haiku-5-5` 272, `claude-sonnet-5-5` 78,
+none recorded 42. Answer correctness was judged on 241 of 241 eligible answers
+(137 xbrl_auto, 64 llm_seeded, 40 handwritten); abstentions are not eligible.
+
+| Metric | xbrl_auto | llm_seeded | handwritten | aggregate |
+|---|---|---|---|---|
+| Sufficiency@10 | 0.655 | 0.958 | 0.767 | 0.741 |
+| Faithfulness (pre) | 0.821 | 0.930 | 0.942 | 0.886 |
+| Claim retention | 0.821 | 0.930 | 0.942 | 0.886 |
+| Citation coverage | 1.000 | 1.000 | 1.000 | 1.000 |
+| Answer correctness | 0.877 | 0.963 | 0.880 | 0.900 |
+| False-answer rate | N/A | N/A | 0.033 | 0.033 |
+| Over-abstention rate | 0.315 | 0.111 | 0.333 | 0.274 |
+| XBRL contradiction rate | 0.004 | 0.000 | 0.000 | 0.002 |
+
+Outcome counts: 241 answerable answered, 91 answerable abstained, 58
+unanswerable abstained, 2 unanswerable answered. Run `13fc0fa4eb72` answered
+none of the 60 unanswerable questions.
+
+### Fast run `4a3c87067afa` (60 items)
+
+Artifacts: `eval/runs/4a3c87067afa.json`, `eval/runs/4a3c87067afa.judged.json`.
+Generator recorded per item: `claude-haiku-5-5` 41, `claude-sonnet-5-5` 11, none
+recorded 8. Answer correctness was judged on 39 of 39 eligible answers (22
+xbrl_auto, 10 llm_seeded, 7 handwritten). Slices this small move by several
+points per item, so the fast per-source values are gate inputs, not estimates.
+
+| Metric | xbrl_auto | llm_seeded | handwritten | aggregate |
+|---|---|---|---|---|
+| Sufficiency@10 | 0.767 | 1.000 | 0.778 | 0.824 |
+| Faithfulness (pre) | 0.913 | 0.871 | 0.917 | 0.903 |
+| Claim retention | 0.913 | 0.871 | 0.917 | 0.903 |
+| Citation coverage | 1.000 | 1.000 | 1.000 | 1.000 |
+| Answer correctness | 0.991 | 0.880 | 0.914 | 0.949 |
+| False-answer rate | N/A | N/A | 0.000 | 0.000 |
+| Over-abstention rate | 0.267 | 0.167 | 0.222 | 0.235 |
+| XBRL contradiction rate | 0.000 | 0.000 | 0.000 | 0.000 |
+
+### Gate comparison of `4a3c87067afa` against `main_fast.json`
+
+`python -m eval.compare --report eval/runs/4a3c87067afa.judged.json --baseline
+eval/baselines/main_fast.json --thresholds eval/thresholds.yaml` exits 1:
+**15 pass, 4 fail, 2 pending.** The baseline was read only; its SHA-256 is still
+`2037f5967f8e4448257740b3863dc1bfe829f86cda46c065c6cc618f2f92731f`. The
+comparison itself warns that the report and baseline differ in requested small
+tier and in `hardware_dependent`, so the three delta rows compare across both a
+model change and an evaluator change.
+
+| Metric | Scope | Rule | Value | Status |
+|---|---|---|---|---|
+| over_abstention_rate | aggregate | max 0.150 | 0.235 | fail |
+| over_abstention_rate | handwritten | max 0.150 | 0.222 | fail |
+| sufficiency_at_10 | xbrl_auto | min 0.900 | 0.767 | fail |
+| faithfulness_pre | aggregate | delta -0.02 | 0.903 vs 0.923 (-0.0204) | fail |
+| sufficiency_at_10 | aggregate | delta -0.03 | 0.824 vs 0.843 | pass |
+| answer_correctness | aggregate | delta -0.03 | 0.949 vs 0.915 | pass |
+| natural_phrasing_gap | aggregate | delta +0.05 | 0.033 | pending: baseline has no gap |
+| cost_per_query | aggregate | delta +0.2 | N/A | pending: no per-query price |
+
+The other 13 absolute-threshold rows pass. The first three failures are the
+same three that fail when the baseline is compared with itself.
+
+### Superseded checkpoint `ef31dd964d32`
+
+An earlier full run stopped at 58 of 392 items on a usage limit, on the
+evaluator at `2f6b113` without the later changes. It has no pipeline source
+hash, so the current evaluator refuses to resume it. Its files are local only,
+not committed, and contribute to no number above.
+
+## Local keyless Docker Space infrastructure smoke
+
+On Linux ARM64, a no-cache build of `deploy/hf/Dockerfile` downloaded the public
+rebuild snapshot (104,546,952 bytes; SHA-256
+`90d2ed368790411a1be607f3e0a9bbadc735a6cd7035ba65625d9c1dbedb6b16`). The
+restore and snapshot freeze check passed: 96 accessions, zero mismatches, 90
+parsed filings, 22,354 chunks and zero off-version chunks. Health, corpus
+summary and metrics returned HTTP 200; a keyless query returned HTTP 503 with
+`ANTHROPIC_API_KEY is not configured`. The container ran as UID 1000 and was
+removed. The first cached image had zero-byte copied files; rebuilding without
+cache resolved that local issue. No model-backed or hosted smoke was performed.

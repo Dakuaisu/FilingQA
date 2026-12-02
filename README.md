@@ -80,13 +80,35 @@ Generation temperature was not pinned (F-60). No per-query price is available (F
 | Over-abstention rate | 0.260 | 0.083 | 0.300 | 0.229 | R-555, R-567, R-579, R-591 |
 | XBRL contradiction rate | 0.013 | 0.000 | 0.000 | 0.008 | R-553, R-565, R-577, R-589 |
 
-### Haiku 5.5 — pending
+### Haiku 5.5 — local results
 
-No Haiku 5.5 measurements have been made. The future runs change the small
-tier only; the large tier remains Sonnet 5.5. Do not treat the historical
-Haiku 4.5 results as an apples-to-apples control: verify corpus, dataset,
-subset, pipeline settings, served models, and rerank fallbacks before comparing.
-Report served model names, not the access channel.
+Full `golden_v1` run `89e7ef633136` (392 items) and fast-subset run
+`4a3c87067afa` (60 items) are complete and judged. Served generation models:
+`claude-haiku-5-5` and `claude-sonnet-5-5`; only the small tier changed. The
+per-source tables and the gate comparison are in
+[RESULTS](docs/RESULTS.md#haiku-55-frozen-evaluation--local-results).
+
+- **Not a controlled comparison with Haiku 4.5.** Both 5.5 runs used one
+  evaluator (identical pipeline source hash) with verifier and provenance
+  changes made after the 4.5 runs, so the evaluator changed as well as the
+  model. Those changes were uncommitted when the runs started (the run metadata
+  records commit `2f6b113` and `pipeline_dirty: true`) and were committed
+  afterwards as `623ef4c..faebfac`, whose pipeline source hash is the same.
+- **Full run, aggregate:** answer correctness 0.900 over 241 judged answers,
+  Sufficiency@10 0.741, faithfulness (pre) 0.886, over-abstention 0.274.
+- **False answers appeared.** 2 of 60 unanswerable questions were answered
+  (false-answer rate 0.033); the Haiku 4.5 run answered none.
+- **The fast gate still fails:** 15 pass, 4 fail, 2 pending against the
+  unchanged `eval/baselines/main_fast.json`. The failures are aggregate and
+  handwritten over-abstention (0.235 and 0.222, maximum 0.15), XBRL-auto
+  Sufficiency@10 (0.767, minimum 0.90) and the aggregate faithfulness delta
+  (0.903 against 0.923, limit -0.02).
+- Reranking fell back to fused order on 90/392 full-run items and 6/60 fast-run
+  items, so both results are hardware-dependent.
+- Generation temperature was not pinned (F-60) and cost is N/A (F-134).
+
+The earlier run `ef31dd964d32` stopped at 58 of 392 items on older code. Its
+files are local only, not committed, and contribute to no result above.
 
 ## Reproduce
 
@@ -95,7 +117,7 @@ Report served model names, not the access channel.
 - `make eval` instead verifies the corpus and runs the default candidate datasets.
 - `make eval-fast` runs the committed 60-item frozen subset and then `make eval-gate`, which compares against the matching `eval/baselines/main_fast.json` and fails on failed or pending metrics. The published full run is not that baseline.
 
-### Future Haiku 5.5 runs
+### Haiku 5.5 run procedure
 
 From the repository root, with the intended corpus database selected, run
 the following in Bash. The example verifies corpus and input identities first
@@ -224,14 +246,27 @@ resolved, in [`docs/OPEN.md`](docs/OPEN.md); the build log in
 
 ## Deploy
 
-What exists: Docker images for the API (`deploy/api.Dockerfile`, which refuses to
-serve unless the database matches the corpus freeze) and the frontend
+What exists: Docker images for the API (`deploy/api.Dockerfile`, which checks
+the frozen filing list and statuses, parser and chunker versions, embeddings,
+snapshot row counts, and span links for covered offsets before serving) and the frontend
 (`web/Dockerfile`), `deploy/compose.yaml` running both on Postgres restored from
 the corpus snapshot, hosting manifests (`deploy/fly.toml` for the API,
 `web/vercel.json` for the frontend), and LangFuse tracing that sends nothing
-without keys. `make deploy-check` builds and runs both images locally against
-the snapshot and checks `/health` and the Ask page. Every secret is an
-environment variable.
+without keys. `make deploy-check` builds from tracked working-tree files and
+uses `api/corpus_snapshot_rebuild.yaml` to verify the archive in `build/`. The
+local check exercises API health, Ask, Corpus, a chunk through the web proxy,
+and a keyless query. This compose check has not been rerun against the rebuild;
+the earlier keyless Space smoke against that archive is described below. Every
+secret is an environment variable. Use a tracked source export for other image
+builds so local run files do not enter the context.
+
+The local ARM64 keyless Docker Space smoke succeeded: the public rebuild archive
+verified at 104,546,952 bytes and SHA-256
+`90d2ed368790411a1be607f3e0a9bbadc735a6cd7035ba65625d9c1dbedb6b16`, restored
+22,354 embedded chunks, and passed the snapshot freeze check. Health, corpus
+summary and metrics returned HTTP 200; a keyless query returned HTTP 503 before
+model loading. This is not a hosted deployment or a model-backed query; the
+initial cached build had zero-byte files and a no-cache rebuild was needed.
 
 What waits on the owner: hosting the snapshot, a Postgres, Fly.io and Vercel
 accounts, runtime credentials, the deploy itself and the public
