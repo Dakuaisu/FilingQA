@@ -92,6 +92,6 @@ web-build:
 
 
 # Deployment config test (F-143): both images built and run locally against the
-# corpus snapshot (build/corpus_snapshot.dump); nothing is deployed.
+# previously verified rebuild snapshot; no model credentials.
 deploy-check:
 	sh deploy/check.sh

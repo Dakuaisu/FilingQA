@@ -15,7 +15,7 @@ services:
       retries: 30
 
   migrate:
-    build: { context: .., dockerfile: deploy/api.Dockerfile }
+    build: { context: "${SOURCE_ROOT:-..}", dockerfile: deploy/api.Dockerfile }
     image: filingqa-api:local
     entrypoint: ["python", "-m", "api.db"]
     environment:
@@ -29,7 +29,8 @@ services:
       POSTGRES_USER: filingqa
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-filingqa}
       POSTGRES_DB: filingqa
-      EXPECTED_SHA256: ${EXPECTED_SHA256:?set from api/corpus_freeze.yaml snapshot.sha256}
+      SNAPSHOT_ARCHIVE: ${SNAPSHOT_ARCHIVE:?set from snapshot.archive}
+      EXPECTED_SHA256: ${EXPECTED_SHA256:?set from snapshot.sha256}
     volumes:
       - ./restore.sh:/deploy/restore.sh:ro
       - ${SNAPSHOT_DIR:-../build}:/snapshot:ro
@@ -40,11 +41,12 @@ services:
     environment:
       DATABASE_URL: postgresql://filingqa:${POSTGRES_PASSWORD:-filingqa}@db:5432/filingqa
       FILINGQA_GENERATION_BACKEND: anthropic_api
+      FILINGQA_PROSE_CHECK: ${FILINGQA_PROSE_CHECK:-llm_judge}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
       LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
       LANGFUSE_HOST: ${LANGFUSE_HOST:-}
-    ports: ["${API_PORT:-18000}:8000"]
+    ports: ["127.0.0.1:${API_PORT:-18000}:8000"]
     depends_on: { restore: { condition: service_completed_successfully } }
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health')"]
@@ -52,11 +54,11 @@ services:
       retries: 60
 
   web:
-    build: { context: ../web }
+    build: { context: "${SOURCE_ROOT:-..}/web" }
     image: filingqa-web:local
     environment:
       API_BASE: http://api:8000
-    ports: ["${WEB_PORT:-13000}:3000"]
+    ports: ["127.0.0.1:${WEB_PORT:-13000}:3000"]
     depends_on: { api: { condition: service_healthy } }
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://localhost:3000/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
