@@ -16,7 +16,9 @@ from __future__ import annotations
 import json
 import time
 from collections.abc import Callable
+from datetime import UTC, datetime
 from decimal import Decimal
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any
 
@@ -48,15 +50,23 @@ class EdgarError(RuntimeError):
 def backoff_delay(attempt: int, retry_after: str | None = None) -> float:
     """Seconds to wait before retry number `attempt` (0-based).
 
-    Exponential: 1s, 2s, 4s, 8s ... capped. A Retry-After header, when SEC sends
-    one, always wins -- it is the server telling us exactly how long it wants,
-    and guessing shorter is how a soft throttle becomes a block.
+    Honor a valid Retry-After (seconds or HTTP-date) without capping it. If it's
+    absent or invalid, use the capped exponential schedule.
     """
-    if retry_after:
+    if retry_after and (value := retry_after.strip()):
+        if value.isascii() and value.isdecimal():
+            try:
+                return float(int(value))
+            except (ValueError, OverflowError) as exc:
+                raise EdgarError("Retry-After is too long to schedule") from exc
         try:
-            return min(float(retry_after), BACKOFF_CAP_S)
-        except ValueError:
-            pass  # Retry-After may be an HTTP-date; fall through to exponential
+            when = parsedate_to_datetime(value)
+        except (ValueError, TypeError, OverflowError):
+            pass
+        else:
+            if when.tzinfo is None:
+                when = when.replace(tzinfo=UTC)
+            return max(0.0, (when - datetime.now(UTC)).total_seconds())
     return min(BACKOFF_BASE_S * (2**attempt), BACKOFF_CAP_S)
 
 

@@ -19,10 +19,23 @@ MIGRATIONS_DIR = REPO_ROOT / "infra" / "migrations"
 # Matches docker-compose.yml, so a throwaway container needs no env file.
 DEFAULT_DSN = "postgresql://filingqa:filingqa@localhost:5432/filingqa"
 
+
+def repo_relative(path: Path) -> str:
+    """POSIX path relative to the checkout when `path` is inside it, else `str(path)`.
+
+    Committed run and freeze records are read from other clones, the API image and CI
+    runners; an absolute path matches only the checkout that wrote it.
+    """
+    try:
+        return path.resolve().relative_to(REPO_ROOT).as_posix()
+    except ValueError:
+        return str(path)
+
+
 _loaded = False
 
 
-def load_env(path: Path = ENV_FILE, force: bool = False) -> None:
+def load_env(path: Path | None = None, force: bool = False) -> None:
     """Read KEY=VALUE lines from .env into os.environ.
 
     Deliberately not python-dotenv: a dozen lines for one file we control, and
@@ -34,6 +47,7 @@ def load_env(path: Path = ENV_FILE, force: bool = False) -> None:
         return
     _loaded = True
 
+    path = ENV_FILE if path is None else path
     if not path.exists():
         return
     for line in path.read_text(encoding="utf-8").splitlines():
@@ -71,6 +85,7 @@ def generation(path: Path = CORPUS_FILE) -> dict:
     """The `generation:` block of api/config.yaml (PRD Appendix A).
     Nonempty environment overrides select the backend and tier models. The router
     shares the model selected by its configured tier; it has no independent override."""
+    load_env()
     cfg = yaml.safe_load(path.read_text(encoding="utf-8"))["generation"]
     override = os.environ.get("FILINGQA_GENERATION_BACKEND", "").strip()
     if override:
@@ -101,6 +116,7 @@ def retrieval(path: Path = CORPUS_FILE) -> dict:
 
 def verification(path: Path = CORPUS_FILE) -> dict:
     """The `verification:` block of api/config.yaml (PRD 7.5)."""
+    load_env()
     cfg = yaml.safe_load(path.read_text(encoding="utf-8"))["verification"]
     cfg.setdefault("prose_check", "llm_judge")
     override = os.environ.get("FILINGQA_PROSE_CHECK", "").strip()
@@ -199,7 +215,8 @@ _EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[A-Za-z]{2,}")
 
 # Rejected outright: a placeholder contact is no more use to SEC than none, and
 # it is the single most likely thing to be left in by accident.
-_PLACEHOLDER_DOMAINS = ("example.com", "example.org", "example.net", "email.com")
+_PLACEHOLDER_DOMAINS = ("example.com", "example.org", "example.net", "email.com", "yourdomain.com")
+_RESERVED_SUFFIXES = (".example", ".invalid", ".localhost", ".test")
 
 
 class ConfigError(RuntimeError):
@@ -234,7 +251,9 @@ def sec_user_agent() -> str:
         )
 
     domain = match.group(0).rsplit("@", 1)[-1].lower()
-    if domain in _PLACEHOLDER_DOMAINS:
+    if any(domain == d or domain.endswith(f".{d}") for d in _PLACEHOLDER_DOMAINS) or (
+        domain.endswith(_RESERVED_SUFFIXES)
+    ):
         raise ConfigError(
             f"SEC_USER_AGENT still contains the placeholder address {match.group(0)!r}. "
             "Replace it with a real contact address before contacting SEC."

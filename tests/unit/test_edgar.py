@@ -7,6 +7,7 @@ is tested exactly, and the fake sleep records delays instead of spending them.
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from decimal import Decimal
 
 import httpx
@@ -29,7 +30,7 @@ def _isolate_env(monkeypatch, tmp_path):
     monkeypatch.setattr(config, "ENV_FILE", tmp_path / "absent.env")
     monkeypatch.setattr(config, "_loaded", False)
     monkeypatch.delenv("SEC_USER_AGENT", raising=False)
-    monkeypatch.setenv("SEC_USER_AGENT", "FilingQA Test suite dev@filingqa.test")
+    monkeypatch.setenv("SEC_USER_AGENT", "FilingQA Test suite dev@filingqa-unit-tests.org")
 
 
 class FakeSleep:
@@ -87,8 +88,11 @@ def test_missing_or_emailless_user_agent_is_a_hard_stop(monkeypatch, value):
         sec_user_agent()
 
 
-def test_placeholder_address_is_rejected(monkeypatch):
-    monkeypatch.setenv("SEC_USER_AGENT", "FilingQA Project your.name@example.com")
+@pytest.mark.parametrize(
+    "domain", ["example.com", "yourdomain.com", "filingqa.test", "dev.invalid"]
+)
+def test_placeholder_address_is_rejected(monkeypatch, domain):
+    monkeypatch.setenv("SEC_USER_AGENT", f"FilingQA Project your.name@{domain}")
     with pytest.raises(ConfigError, match="placeholder"):
         sec_user_agent()
 
@@ -113,7 +117,7 @@ def test_user_agent_header_is_sent(tmp_path):
 
     client, _ = make_client(handler, tmp_path)
     client.fetch_bytes("https://example.invalid/x", tmp_path / "x.bin")
-    assert "dev@filingqa.test" in seen["ua"]
+    assert "dev@filingqa-unit-tests.org" in seen["ua"]
 
 
 # ----------------------------------------------------------------- backoff
@@ -129,10 +133,18 @@ def test_retry_after_header_overrides_exponential():
     assert backoff_delay(3, retry_after="2") == 2.0
 
 
-def test_retry_after_is_capped_and_survives_http_date():
-    assert backoff_delay(0, retry_after="9999") == BACKOFF_CAP_S
-    # An HTTP-date Retry-After is not parsed; fall back to exponential.
-    assert backoff_delay(2, retry_after="Wed, 21 Oct 2026 07:28:00 GMT") == 4.0
+def test_retry_after_preserves_long_delays_and_http_dates(monkeypatch):
+    from api.ingest import edgar
+
+    class Clock:
+        @staticmethod
+        def now(zone):
+            return datetime(2026, 10, 21, 7, 18, tzinfo=UTC)
+
+    monkeypatch.setattr(edgar, "datetime", Clock)
+    assert backoff_delay(0, retry_after="9999") == 9999
+    assert backoff_delay(2, retry_after="Wed, 21 Oct 2026 07:28:00 GMT") == 600
+    assert backoff_delay(2, retry_after="bad header") == 4.0
 
 
 # ------------------------------------------------------------------- retry
