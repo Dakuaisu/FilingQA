@@ -32,6 +32,27 @@ def test_overrides_preserve_defaults_and_ignore_empty_values(config_file, monkey
     assert config.verification(config_file)["prose_check"] == "llm_judge"
 
 
+@pytest.mark.parametrize("first", ["generation", "verification"])
+def test_initial_config_read_loads_dotenv_and_preserves_exported_override(
+    config_file, monkeypatch, tmp_path, first
+):
+    dotenv = tmp_path / ".env"
+    dotenv.write_text("FILINGQA_TIER_SMALL=on-disk\nFILINGQA_PROSE_CHECK=nli\n")
+    monkeypatch.setattr(config, "ENV_FILE", dotenv)
+    monkeypatch.setattr(config, "_loaded", False)
+    monkeypatch.delenv("FILINGQA_TIER_SMALL", raising=False)
+    monkeypatch.delenv("FILINGQA_PROSE_CHECK", raising=False)
+    if first == "generation":
+        assert config.generation(config_file)["tier_small"] == "on-disk"
+        assert config.verification(config_file)["prose_check"] == "nli"
+    else:
+        monkeypatch.setenv("FILINGQA_TIER_SMALL", "exported")
+        assert config.verification(config_file)["prose_check"] == "nli"
+        assert config.generation(config_file)["tier_small"] == "exported"
+    monkeypatch.setenv("FILINGQA_TIER_SMALL", "export-wins")
+    assert config.generation(config_file)["tier_small"] == "export-wins"
+
+
 @pytest.mark.parametrize(
     "name,tier,other",
     [
