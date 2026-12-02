@@ -8,7 +8,9 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
+from types import SimpleNamespace
 
+import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
@@ -54,7 +56,7 @@ def client(monkeypatch):
         return record()
 
     monkeypatch.setattr(pipeline, "answer_question", fake_answer)
-    monkeypatch.setattr(server, "connect", lambda: object())
+    monkeypatch.setattr(server, "connect", lambda: SimpleNamespace())
     monkeypatch.setattr(server, "load_context", lambda conn: object())
     monkeypatch.setattr(server, "check_length", lambda ctx, q: None)
     monkeypatch.setattr(server, "fetch_chunks", lambda ids: {CHUNK["chunk_id"]: CHUNK})
@@ -219,10 +221,33 @@ def test_a_prose_judge_that_cannot_run_is_an_error_not_a_verdict(client, monkeyp
     assert "verdict" not in body and "answer not verified" in body["detail"]
 
 
+def test_health_is_not_ready_when_the_prose_check_cannot_run(monkeypatch):
+    class Conn:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def execute(self, sql, *a):
+            return type("R", (), {"fetchone": lambda s: (10, 10)})()
+
+    monkeypatch.setattr(server, "connect", lambda: Conn())
+    monkeypatch.setattr(server.shutil, "which", lambda name: None)
+    monkeypatch.delenv("FILINGQA_PROSE_CHECK", raising=False)
+    c = TestClient(server.create_app())
+    response = c.get("/api/v1/health")
+    assert response.status_code == 503 and response.json()["status"] == "not ready"
+    assert "opencode" in response.json()["detail"]
+    monkeypatch.setenv("FILINGQA_PROSE_CHECK", "nli")
+    response = c.get("/api/v1/health")
+    assert response.status_code == 200 and response.json()["prose_check"] == "nli"
+
+
 def test_length_is_checked_before_any_model_call(monkeypatch):
     calls = []
     monkeypatch.setattr(pipeline, "answer_question", lambda *a, **k: calls.append(1))
-    monkeypatch.setattr(server, "connect", lambda: object())
+    monkeypatch.setattr(server, "connect", lambda: SimpleNamespace())
 
     class Tok:
         def __call__(self, text, truncation=False):
@@ -263,6 +288,40 @@ def test_metrics_build_only_once_per_app(monkeypatch):
     c = TestClient(server.create_app())
     assert c.get("/api/v1/metrics").json() == c.get("/api/v1/metrics").json()
     assert calls == [1]
+
+
+def test_query_recovers_from_connection_loss_and_health_checks_its_replacement(client, monkeypatch):
+    c, _ = client
+    conns = []
+
+    def connect():
+        conn = SimpleNamespace(closed=False, autocommit=False, reads=0)
+
+        def close():
+            conn.closed = True
+
+        def execute(sql):
+            conn.reads += 1
+            return SimpleNamespace(fetchone=lambda: (10, 10))
+
+        conn.close, conn.execute = close, execute
+        conns.append(conn)
+        return conn
+
+    def answer(conn, *args):
+        assert conn.autocommit and not conn.closed
+        if len(conns) == 1:
+            raise psycopg.OperationalError("synthetic database failure")
+        return record()
+
+    monkeypatch.setattr(server, "connect", connect)
+    monkeypatch.setattr(pipeline, "answer_question", answer)
+    monkeypatch.setenv("FILINGQA_PROSE_CHECK", "nli")
+    fail = c.post("/api/v1/query", json={"question": "Apple inventories?"})
+    assert fail.status_code == 503 and fail.json() == {"detail": "index unavailable"}
+    assert c.post("/api/v1/query", json={"question": "Apple inventories?"}).status_code == 200
+    assert c.get("/api/v1/health").status_code == 200
+    assert len(conns) == 2 and conns[0].closed and not conns[1].closed and conns[1].reads == 1
 
 
 def test_generation_error_returns_json_without_a_verdict(client, monkeypatch):

@@ -9,9 +9,11 @@ plus `backend`, `model_served` and `development`. Deferred endpoints: F-140.
 from __future__ import annotations
 
 import os
+import shutil
 import threading
 import time
 import uuid
+from contextlib import asynccontextmanager, nullcontext, suppress
 
 import psycopg
 import yaml
@@ -21,7 +23,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from api import pipeline, tracing
-from api.config import REPO_ROOT, eval_run, generation, load_env
+from api.config import REPO_ROOT, eval_run, generation, load_env, verification
 from api.db import connect
 from api.generate.generator import DEV_BACKENDS, UNPRICED_BACKENDS, GenerationError
 from api.index.embed import EmbeddingCheckError
@@ -195,12 +197,26 @@ def corpus_summary() -> dict:
                             for f in freeze["filings"] if f["status"] != "parsed"]}  # fmt: skip
 
 
-def health() -> dict:
-    with connect() as conn:
+def prose_check_problem(gen: dict) -> str | None:
+    """Why the configured prose check cannot run here, or None. Only the binary is
+    checked: whether the CLI is signed in shows only on a real judge call."""
+    prose_check = verification()["prose_check"]
+    if gen.get("structured") and prose_check == "llm_judge" and not shutil.which("opencode"):
+        return "prose_check llm_judge needs the opencode CLI, which is not on PATH"
+    return None
+
+
+def health(serving_conn=None) -> dict:
+    # Psycopg serializes commands on a connection; this read need not wait on
+    # the model lock. Do not close a borrowed serving connection after the probe.
+    with nullcontext(serving_conn) if serving_conn is not None else connect() as conn:
         n, emb = conn.execute("SELECT count(*), count(embedding) FROM chunks").fetchone()
     gen = generation()
-    return {"status": "ok", "database": "reachable", "chunks": n, "chunks_with_embeddings": emb,
+    problem = prose_check_problem(gen)
+    return {"status": "ok" if problem is None else "not ready", "detail": problem,
+            "database": "reachable", "chunks": n, "chunks_with_embeddings": emb,
             "pipeline": eval_run()["pipeline"], "backend": gen["backend"],
+            "prose_check": verification()["prose_check"],
             "development": gen["backend"] in DEV_BACKENDS, "tracing": tracing.status()}  # fmt: skip
 
 
@@ -225,17 +241,35 @@ def load_prices() -> dict:
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="FilingQA", version="1", docs_url="/docs")
-    app.add_middleware(QueryBodyLimit)
     state = {"ctx": None, "conn": None}
     lock = threading.Lock()
     metrics_lock = threading.Lock()
     metrics_payload = None
 
+    def reset_query_context():
+        conn = state["conn"]
+        state.update(conn=None, ctx=None)
+        if conn is not None:
+            with suppress(psycopg.Error):
+                conn.close()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        try:
+            yield
+        finally:
+            reset_query_context()
+
+    app = FastAPI(title="FilingQA", version="1", docs_url="/docs", lifespan=lifespan)
+    app.add_middleware(QueryBodyLimit)
+
     @app.exception_handler(RequestValidationError)
     async def malformed(request: Request, exc: RequestValidationError):
-        return JSONResponse(status_code=400, content={"error": "malformed request",
-                                                      "detail": exc.errors()})  # fmt: skip
+        return JSONResponse(status_code=400, content={"error": "malformed request"})
+
+    @app.exception_handler(psycopg.OperationalError)
+    async def index_unavailable(request: Request, exc: psycopg.OperationalError):
+        return JSONResponse(status_code=503, content={"detail": "index unavailable"})
 
     @app.post("/api/v1/query")
     def query(req: QueryRequest):
@@ -258,6 +292,9 @@ def create_app() -> FastAPI:
             try:
                 if state["ctx"] is None:
                     state["conn"] = connect()
+                    # Each retrieval's SET LOCAL belongs to a real transaction,
+                    # never a savepoint nested inside an implicit transaction.
+                    state["conn"].autocommit = True
                     state["ctx"] = load_context(state["conn"])
                 check_length(state["ctx"], req.question)
                 with tracing.trace("query", pipeline=run_cfg["pipeline"]) as root:
@@ -270,8 +307,9 @@ def create_app() -> FastAPI:
                                  backend=r.get("backend"))  # fmt: skip
             except EmbeddingCheckError as e:
                 raise HTTPException(422, f"question exceeds the length limit: {e}") from e
-            except psycopg.OperationalError as e:
-                raise HTTPException(503, f"index unavailable: {e}") from e
+            except psycopg.OperationalError:
+                reset_query_context()
+                raise
             except ProseJudgeError as e:
                 raise HTTPException(503, "prose check failed; answer not verified") from e
             except GenerationError as e:
@@ -311,10 +349,12 @@ def create_app() -> FastAPI:
     @app.get("/api/v1/health")
     def healthcheck():
         try:
-            return health()
-        except psycopg.OperationalError as e:
-            return JSONResponse(status_code=503, content={"status": "unavailable",
-                                                          "detail": str(e)})  # fmt: skip
+            h = health(state["conn"])
+        except psycopg.OperationalError:
+            return JSONResponse(
+                status_code=503, content={"status": "unavailable", "detail": "index unavailable"}
+            )
+        return h if h["status"] == "ok" else JSONResponse(status_code=503, content=h)
 
     return app
 
