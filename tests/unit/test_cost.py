@@ -47,3 +47,15 @@ def test_dev_backend_unpriced_models_and_missing_tokens_are_never_guessed():
     declined = {"model_served": None, "usage": None, "router": {"model_served": "haiku",
                                                                 "usage": u(500, 50)}}  # fmt: skip
     assert cost_per_query([declined], PRICES, False) == pytest.approx(750e-6)
+
+
+def test_support_judge_counts_towards_the_cost_of_answering():
+    r = item()
+    check = {"model_served": "haiku", "input_tokens": 100, "output_tokens": 10}
+    r["claims_pre"] = [{"checks": {"prose_by_chunk": [check, {"error": "citation not available"}]}}]
+    assert tokens([r])["input_tokens"] == 1600
+    assert cost_per_query([r], PRICES, False) == pytest.approx(2400e-6)
+    check["model_served"] = "unpriced-judge"
+    assert cost_per_query([r], PRICES, False) == "pending: no price for unpriced-judge"
+    check["model_served"] = None
+    assert cost_per_query([r], PRICES, False) == "pending: model served was not recorded"

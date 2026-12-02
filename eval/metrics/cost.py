@@ -1,7 +1,7 @@
 """cost_per_query (F-134; TRADEOFFS). Pure.
 
-Per item: every model call made to answer it (router and generator; the judge is
-eval cost and excluded; the local NLI model and reranker cost zero), each call's
+Per item: every model call made to answer it (router, generator and prose support
+judge; the separate answer-correctness judge is eval-only and excluded), each call's
 input, output, cache-read and cache-creation tokens priced from eval/pricing.yaml.
 cost_per_query is the mean over items. An unpriced backend has no per-query price;
 a model without a price, or a call whose tokens were
@@ -23,6 +23,15 @@ def calls(r: dict) -> list[tuple[str | None, dict | None]]:
         out.append((router.get("model_served"), router.get("usage")))
     if r.get("model_served") is not None or r.get("usage") is not None:
         out.append((r.get("model_served"), r.get("usage")))
+    for claim in r.get("claims_pre") or []:
+        for decision in (claim.get("checks") or {}).get("prose_by_chunk") or []:
+            if decision.get("error") == "citation not available":
+                continue  # no call was made
+            usage = {k: decision.get(k) for k, _ in KINDS}
+            if any(usage[k] is None for k in ("input_tokens", "output_tokens")):
+                usage = None
+            model = decision.get("model_served")
+            out.append((model, usage))
     return out
 
 
@@ -40,6 +49,8 @@ def call_cost(
 ) -> tuple[float | None, str | None]:
     if usage is None:
         return None, "pending: call tokens not recorded"
+    if not model:
+        return None, "pending: model served was not recorded"
     price = prices.get(model or "")
     if price is None:
         return None, f"pending: no price for {model}"
