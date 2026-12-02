@@ -32,7 +32,7 @@ def ans(text, claims=None, abstained=False):
     "text",
     ["Q2", "FY2026", "fiscal 2025", "fiscal year 2024", "10-Q", "Form 10-K", "March 28, 2026",
      "Sep 28, 2024", "28, 2026", "2024-09-28", "Item 7", "Item 1A", "Note 18", "24 weeks",
-     "six months", "in 2024", "Part II"],
+     "six months", "in 2024", "revenue rose in 2024.", "In 2025, revenue rose.", "Part II"],
 )  # fmt: skip
 def test_labels_dates_forms_items_and_years_are_not_figures(text):
     assert text_figures(text) == [], mask(text)
@@ -48,6 +48,16 @@ def test_figures_with_scale_words_and_signs():
         Decimal("6.08"),
     ]
     assert [f.explicit_sign for f in figs] == [False, True, True, False, False]
+
+
+def test_year_shaped_amounts_and_spelled_out_percentages():
+    assert [f.value for f in text_figures("In 2025, revenue was $9.2 billion.")] == [9200000000]
+    assert [f.value for f in text_figures("$2,024 million; 2,024; 2024.5 million; $ 2024.")] == [
+        2024000000, 2024, 2024500000, 2024,
+    ]  # fmt: skip
+    assert [(f.value, f.text) for f in text_figures("13 percent, down from 14%.")] == [
+        (13, "13 percent"), (14, "14%"),
+    ]  # fmt: skip
 
 
 def test_exact_at_the_references_printed_precision():

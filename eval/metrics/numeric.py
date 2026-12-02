@@ -35,14 +35,18 @@ MASKS = [
     re.compile(r"\b(?:Form\s+)?(?:10-K|10-Q|8-K|20-F|S-1)(?:/A)?\b", re.I),
     re.compile(r"\b(?:Item|Note|Part|Section|Exhibit)\s+[IVX\d]+[A-C]?(?:\.\d+)?\b", re.I),
     re.compile(r"\b\d+[\s-](?:weeks?|months?|days?|quarters?|years?)\b", re.I),
-    re.compile(
-        r"(?<![$\d,.])\b(?:19|20)\d{2}\b(?![\d,.%]|\s*(?:thousand|million|billion|trillion))", re.I
-    ),
 ]
+# Preserve currency amounts and distinguish end punctuation from numeric separators.
+BARE_YEAR = re.compile(
+    r"(?P<amount>\$\s*(?:19|20)\d{2}\b)|"
+    r"(?<![\d,.\u2212-])\b(?:19|20)\d{2}\b(?![,.]\d|\s*(?:%|percent\b|"
+    r"(?:thousand|million|billion|trillion)s?\b))", re.I
+)  # fmt: skip
 FIGURE = re.compile(
     r"(?P<neg>[-\u2212]\s*)?(?P<open>\()?\s*\$?\s*"
     r"(?P<num>\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)"
-    r"\s*(?P<close>\))?\s*(?P<pct>%)?(?:\s*(?P<scale>thousand|million|billion|trillion)s?\b)?",
+    r"\s*(?P<close>\))?\s*(?P<pct>%|percent\b)?"
+    r"(?:\s*(?P<scale>thousand|million|billion|trillion)s?\b)?",
     re.I,
 )
 ZERO_WORDS = re.compile(r"\b(?:none|nil|zero)\b|^\s*[-\u2013\u2014]\s*$", re.I)
@@ -63,8 +67,8 @@ class Ref:
 
 def mask(text: str) -> str:
     for m in MASKS:
-        text = m.sub(lambda x: " " * len(x.group(0)), text)
-    return text
+        text = m.sub(lambda x: " " * len(x[0]), text)
+    return BARE_YEAR.sub(lambda x: x[0] if x["amount"] else " " * len(x[0]), text)
 
 
 def text_figures(text: str) -> list[Fig]:
