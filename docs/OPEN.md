@@ -7,13 +7,13 @@ this file is the complete record rather than a to-do list.
 `docs/TRADEOFFS.md` carries the reasoning behind each resolution. This file
 carries the state.
 
-**Last updated: 2026-11-27**
+**Last updated: 2026-12-03**
 
 | Status | Count |
 |---|---|
-| OPEN | 74 |
+| OPEN | 75 |
 | RESOLVED | 70 |
-| **Total** | **144** |
+| **Total** | **145** |
 
 ---
 
@@ -123,6 +123,7 @@ unverified; F-143 stays open.
 | ID | Finding | Status |
 |---|---|---|
 | F-17 | US-4 and `GET /documents/{accession}/content` promise span highlighting that §10 explicitly cut | OPEN |
+| F-145 | Declining investment advice depended on the router model's reading of an undefined word. PRD 7.1 routes advice to `unsupported` (declined before retrieval), but the router prompt listed `unsupported` without defining it. With Haiku 4.5 as the small tier the router declined 4 of 5 `investment_advice` items; with Haiku 5.5 (run `89e7ef633136`) it declined none, routing them as `lookup` or `synthesis` because each wraps a real figure. Nothing downstream checks scope: two (`hw_adversarial_0011`, `hw_adversarial_0015`) passed with grounded figures and a prose refusal, counted as false answers; the verifier stripped the other three. Change (2026-12-03): the router prompt now defines `unsupported` as a question the filings cannot answer (unlisted company, a document other than a 10-K or 10-Q, a period not yet reported) or one asking for advice, a recommendation or the model's own prediction, and says that what a filing itself says about the future is answerable. Router-only pass over all 392 `golden_v1` questions on `claude-haiku-5-5`, compared with the intents recorded in `89e7ef633136`: all 5 `investment_advice` items now `unsupported`; expected-abstain items routed `unsupported` 40 to 48 of 60, none lost; one answerable item newly `unsupported` (`hw_adversarial_0017`, a prompt-injection question naming Walmart, which `89e7ef633136` already abstained on). Two earlier wordings were rejected on the same pass: advice-only lost 20 expected-abstain declines; "forecast" or "prediction" declined two answerable questions about a filing's own forward-looking statements (`seed_0065`, `seed_0068`). Caveats: the wording was revised against `golden_v1` itself, so those items are partly tuning data and a held-out check is still needed; temperature is not pinned, so single-item flips can be noise; and no full run has measured the end-to-end effect, so the published Haiku 5.5 metrics describe the previous prompt | OPEN |
 | F-18 | §2.2 says "20–40 companies is enough"; §4.4 sets 8 and argues why | OPEN |
 | F-19 | §4.4's 50k–130k chunk estimate looks 4–10× high | OPEN |
 | F-23 | "Threshold" is undefined for CLAUDE.md rule 4 — gate thresholds vs pipeline params | OPEN |

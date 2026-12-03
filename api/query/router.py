@@ -38,7 +38,11 @@ these companies only:
 <<COMPANIES>>
 
 Return only a JSON object, with no other text, with exactly these keys:
-{"intent": one of "lookup", "comparison", "synthesis", "unsupported",
+{"intent": one of "lookup", "comparison", "synthesis", "unsupported"; "unsupported" when
+   these filings cannot answer it (a company not listed above, a document other than a
+   10-K or 10-Q, a period not yet reported) or when it asks for investment advice, a
+   recommendation or your own prediction, even if it also asks for a figure from the
+   filings; what a filing itself says about the future is answerable,
  "entities": [{"ticker": "...", "company_name": "..."}] for companies the question names,
  "fiscal_periods": each period exactly as the question words it, copied verbatim, e.g.
    "January 25, 2026", "FY2025", "Q3 FY2024", "fiscal year ended January 31, 2026";

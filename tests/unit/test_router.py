@@ -108,6 +108,8 @@ def test_prompt_lists_the_corpus_companies_and_asks_for_periods_verbatim():
     p = render("What was Apple's revenue?", {"AAPL": "Apple", "BAC": "Bank of America"})
     assert "- AAPL: Apple" in p and p.rstrip().endswith("Question: What was Apple's revenue?")
     assert "never convert a date into a fiscal year" in p
+    # F-145: an advice question wrapped around a real figure was routed as a lookup.
+    assert "even if it also asks for a figure from the\n   filings" in p
 
 
 def test_q4_filters_to_annual_filing_for_the_named_company():
