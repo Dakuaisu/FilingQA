@@ -101,6 +101,31 @@ def test_f90_per_share_cents_under_a_bare_millions_caption():
     assert one("Net income was $18.21 for fiscal 2025.", other, {"t": table})["unit_ok"] is False
 
 
+def test_f148_percent_table_that_lost_its_percent_signs():
+    table = "[Table: Sales by Channel]\n| Channel | 2025 | 2024 |\n| Digital | 20.6 | 19 |"
+    pct = {"value": 20.6, "unit": "percent", "currency": None, "period": "fiscal 2025",
+           "concept": "Digital share"}  # fmt: skip
+    r = one("Digital sales were 20.6% in fiscal 2025.", pct, {"t": table})
+    assert r["numbers_grounded"] and r["unit_ok"] == "unknown"
+    whole = one("Digital sales were 19% in fiscal 2024.", {**pct, "value": 19}, {"t": table})
+    assert not whole["numbers_grounded"]  # a bare whole number matches by chance
+    dollars = {"t": table.replace("Channel]", "Channel | in millions]")}
+    assert not one("Digital sales were 20.6% in fiscal 2025.", pct, dollars)["numbers_grounded"]
+
+
+def test_f148_a_count_beside_a_column_with_its_own_scale():
+    rows = "\n| California | 321 | 38,067 |"
+    head = "[Table: Properties | in thousands]\n| State | Stores | Square Feet (in thousands) |"
+    count = {"value": 321, "unit": "ones", "currency": None, "period": "January 31, 2026",
+             "concept": "Stores"}  # fmt: skip
+    text = "Target had 321 stores in California as of January 31, 2026."
+    assert one(text, count, {"t": head + rows})["unit_ok"] == "unknown"
+    whole_table = "[Table: Units | in thousands]\n| (in thousands) | 2025 | 2024 |"
+    assert one(text, count, {"t": whole_table + rows})["unit_ok"] is False
+    dollars = {**count, "currency": "USD"}
+    assert one("Rent was $321 in 2026.", dollars, {"t": head + rows})["unit_ok"] is False
+
+
 def test_prose_scale_words_and_percentages():
     fig = {"value": 391.0, "unit": "billions", "currency": "USD", "period": "FY2024",
            "concept": "Revenue"}  # fmt: skip

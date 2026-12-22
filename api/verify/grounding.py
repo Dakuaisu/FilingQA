@@ -25,6 +25,7 @@ PERIOD = re.compile(
     r"|\b(?:first|second|third|fourth)\s+quarter\b",
     re.I,
 )
+COLUMN_SCALE = re.compile(r"\(\s*in\s+(?:thousands|millions|billions)\s*\)", re.I)
 CAPTION_SCALE = {"thousands": 3, "millions": 6, "billions": 9}
 
 
@@ -44,6 +45,8 @@ class ChunkNumbers:
     zero_span: bool = False  # holds an inline-XBRL span of value 0 (F-82)
     unscaled: set[Decimal] = field(default_factory=set)  # printed bare, chunk states no scale
     cents: set[Decimal] = field(default_factory=set)  # printed bare with exactly two decimals
+    bare_decimals: set[Decimal] = field(default_factory=set)  # `unscaled`, with decimals
+    column_scale: bool = False  # the scale heads some value columns and not others
 
 
 def _figures(text: str):
@@ -55,10 +58,19 @@ def _figures(text: str):
         yield m, v
 
 
+def scale_is_per_column(text: str) -> bool:
+    """The table header puts "(in thousands)" on some value columns only (F-148)."""
+    header = next((x for x in text.split("\n") if x.startswith("|")), "")
+    cells = [x.strip() for x in header.strip("|").split("|")][1:]
+    scaled = [bool(COLUMN_SCALE.search(x)) for x in cells if x]
+    return any(scaled) and not all(scaled)
+
+
 def chunk_numbers(text: str, zero_span: bool = False) -> ChunkNumbers:
     cap = CAPTION.search(text)
     scale = CAPTION_SCALE[cap.group(1).lower()] if cap else None
-    out = ChunkNumbers(except_per_share=bool(EXCEPT_PER_SHARE.search(text)), zero_span=zero_span)
+    out = ChunkNumbers(except_per_share=bool(EXCEPT_PER_SHARE.search(text)), zero_span=zero_span,
+                       column_scale=scale_is_per_column(text))  # fmt: skip
     for m, v in _figures(text):
         if m.group("pct"):
             out.pct.add(v)
@@ -72,6 +84,8 @@ def chunk_numbers(text: str, zero_span: bool = False) -> ChunkNumbers:
             out.scaled.add(v * Decimal(10) ** scale)
         else:
             out.unscaled.add(v)
+            if _decimals(m.group("num")):
+                out.bare_decimals.add(v)
     return out
 
 
@@ -126,9 +140,11 @@ UNSTATED_SCALES = (3, 6, 9, 12)
 
 def unscaled_in(n: Num, chunks: dict[str, ChunkNumbers]) -> list[str]:
     """Cited chunks stating no scale that print n's digits: n is a bare printed
-    number times 10^3, 10^6, 10^9 or 10^12 (F-130; the scale cannot be checked)."""
+    number times 10^3, 10^6, 10^9 or 10^12 (F-130; the scale cannot be checked).
+    A percentage matches a bare number printed with decimals: parsed tables can lose
+    their percent signs (F-148), and a whole number would match by chance."""
     if n.pct:
-        return []
+        return [cid for cid, c in chunks.items() if n.value in c.bare_decimals]
     scales = [Decimal(10) ** k for k in UNSTATED_SCALES]
     return [
         cid
@@ -139,6 +155,10 @@ def unscaled_in(n: Num, chunks: dict[str, ChunkNumbers]) -> list[str]:
 
 def is_per_share(figure: dict, text: str) -> bool:
     return bool(PER_SHARE.search(f"{text} {figure.get('concept') or ''}"))
+
+
+def is_count(figure: dict) -> bool:
+    return (figure.get("unit") or "").lower() == "ones" and not figure.get("currency")
 
 
 def unit_ok(figure: dict | None, chunks: dict[str, ChunkNumbers], text: str) -> bool | None:
@@ -233,6 +253,10 @@ def ground_answer(claims: list[dict], chunk_text: dict[str, str],
                 unit = True  # derived from the answer's own figures at their printed scale (F-85)
             elif "printed_unscaled" in hows:
                 unit = "unknown"  # the chunk states no scale (F-130)
+            elif is_count(c["figure"]) and any(
+                x.column_scale and fv.value in x.raw for x in r["cited"].values()
+            ):
+                unit = "unknown"  # the stated scale may belong to another column (F-148)
         out.append({
             "numbers": nums,
             "numbers_grounded": all(n["how"] for n in nums),
