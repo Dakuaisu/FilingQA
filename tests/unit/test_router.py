@@ -69,10 +69,25 @@ def test_fy_labels_are_literal_and_other_text_is_unresolved():
     # cmp_0018 and xbrl_0100's stated periods: a quarter label with a leading article.
     assert resolve_period("the third quarter of fiscal 2023", [], ENDS) == [[2023, 3]]
     assert resolve_period("the third quarter of fiscal 2026", [], ENDS) == [[2026, 3]]
-    # Year-to-date phrases stay unresolved (F-124: no fourth rule).
-    assert resolve_period("the first three quarters of fiscal 2024", [], ENDS) is None
     for text in ("last year", "2024", "calendar 2024"):
         assert resolve_period(text, [], ENDS) is None
+
+
+def test_f149_year_to_date_and_wrapped_labels_resolve_to_a_quarter():
+    for text, want in {
+        "the first three quarters of fiscal 2024": [2024, 3],
+        "first two quarters of fiscal year 2026": [2026, 2],
+        "first half of FY2025": [2025, 2],
+        "first nine months of fiscal 2025": [2025, 3],
+        "first 24 weeks of FY2026": [2026, 2],
+        "the end of the second quarter of fiscal 2024": [2024, 2],
+        "second-quarter fiscal 2025": [2025, 2],
+        "fiscal year 2024 (FY2024)": [2024, None],
+        "first quarter of fiscal year 2024 (Q1 FY2024)": [2024, 1],
+    }.items():
+        assert resolve_period(text, [], ENDS) == [want], text
+    for text in ("2023", "late March 2026", "first 20 weeks of FY2026", "the last two quarters"):
+        assert resolve_period(text, [], ENDS) is None, text
 
 
 def test_filters_are_gated_on_confidence_and_drop_what_they_cannot_use():

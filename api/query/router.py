@@ -23,8 +23,18 @@ KEYS = {"intent", "entities", "fiscal_periods", "form_types", "sub_queries", "co
 FORMS = {"10-K", "10-Q"}
 QUARTERS = {"first": 1, "second": 2, "third": 3, "fourth": 4}
 LABEL = re.compile(
-    r"^(?:the\s+)?(?:(?:Q([1-4])|(first|second|third|fourth)\s+quarter(?:\s+of)?)\s*)?"
+    r"^(?:the\s+)?(?:(?:Q([1-4])|(first|second|third|fourth)[\s-]+quarter(?:\s+of)?)\s*)?"
     r"(?:FY|fiscal(?:\s+year)?)\s*'?(\d{4})$", re.I)  # fmt: skip
+# Year to date (F-149): the figure is in the 10-Q of the last quarter it covers.
+YEAR_TO_DATE = re.compile(
+    r"^(?:the\s+)?first\s+(half|(?:two|three|2|3)\s+quarters|(?:six|nine|6|9)\s+months|"
+    r"(?:12|13|24|26|36|39)\s+weeks)\s+of\s+(?:the\s+)?(?:FY|fiscal(?:\s+year)?)\s*'?(\d{4})$",
+    re.I)  # fmt: skip
+YTD_QUARTER = {"half": 2, "two quarters": 2, "2 quarters": 2, "three quarters": 3,
+               "3 quarters": 3, "six months": 2, "6 months": 2, "nine months": 3, "9 months": 3,
+               "12 weeks": 1, "13 weeks": 1, "24 weeks": 2, "26 weeks": 2, "36 weeks": 3,
+               "39 weeks": 3}  # fmt: skip
+PERIOD_WRAPPING = re.compile(r"^(?:as\s+of\s+)?(?:the\s+)?end\s+of\s+|\s*\([^()]*\)\s*$", re.I)
 _NAMES = ("january", "february", "march", "april", "may", "june", "july", "august",
           "september", "october", "november", "december")  # fmt: skip
 MONTHS = {**{n: i for i, n in enumerate(_NAMES, 1)}, **{n[:3]: i for i, n in enumerate(_NAMES, 1)},
@@ -108,7 +118,8 @@ def resolve_period(text: str, tickers: list[str], period_ends: PeriodEnds) -> li
     """[[fiscal_year, fiscal_quarter or None], ...] for one stated period, or None.
     A stated date (also inside "fiscal year ended <date>") resolves through the
     filings whose period_end it is, to their own fiscal year and quarter; the year
-    written in the date is not used. Otherwise an FY label is taken literally.
+    written in the date is not used. Otherwise an FY label is taken literally, and a
+    year-to-date label means the last quarter it covers.
     `period_ends` is (ticker, period_end, fiscal_year, fiscal_quarter) per filing."""
     found = dates_in(text)
     if found:
@@ -116,7 +127,11 @@ def resolve_period(text: str, tickers: list[str], period_ends: PeriodEnds) -> li
                        if pe in found and (not tickers or t in tickers) and fy is not None},
                       key=lambda x: (x[0], x[1] or 0))  # fmt: skip
         return [list(h) for h in hits] or None
-    m = LABEL.match(str(text).strip())
+    label = PERIOD_WRAPPING.sub("", str(text).strip()).strip()
+    ytd = YEAR_TO_DATE.match(label)
+    if ytd:
+        return [[int(ytd[2]), YTD_QUARTER[" ".join(ytd[1].lower().split())]]]
+    m = LABEL.match(label)
     if not m:
         return None
     return [[int(m[3]), quarter_label(m)]]
