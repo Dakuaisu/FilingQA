@@ -909,6 +909,70 @@ model change and an evaluator change.
 The other 13 absolute-threshold rows pass. The first three failures are the
 same three that fail when the baseline is compared with itself.
 
+### Fast run `a93b7ff8111d` after the router prompt change (F-145)
+
+Same 60 items, models and settings as `4a3c87067afa`, at clean commit `7725387`
+(`pipeline_sources_sha256` `bd67dfc6...`). The router prompt is the only pipeline
+change between the two. Artifacts: `eval/runs/a93b7ff8111d.json`,
+`eval/runs/a93b7ff8111d.judged.json`. Generator recorded per item:
+`claude-haiku-5-5` 43, `claude-sonnet-5-5` 8, none recorded 9. Correctness was
+judged on 38 of 38 eligible answers. Reranking fell back on 4/60 items. The run
+was interrupted after 8 items by a machine restart and resumed under the same ID;
+all 4 fallbacks are among those 8 items, answered while the machine was overloaded.
+
+| Metric | xbrl_auto | llm_seeded | handwritten | aggregate | aggregate, `4a3c87067afa` |
+|---|---|---|---|---|---|
+| Sufficiency@10 | 0.767 | 1.000 | 0.889 | 0.843 | 0.824 |
+| Faithfulness (pre) | 0.867 | 0.875 | 0.875 | 0.872 | 0.903 |
+| Claim retention | 0.867 | 0.875 | 0.875 | 0.872 | 0.903 |
+| Citation coverage | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+| Answer correctness | 0.990 | 0.940 | 0.925 | 0.963 | 0.949 |
+| False-answer rate | N/A | N/A | 0.000 | 0.000 | 0.000 |
+| Over-abstention rate | 0.333 | 0.167 | 0.111 | 0.255 | 0.235 |
+| XBRL contradiction rate | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 |
+
+Gate against the unchanged `main_fast.json`: **16 pass, 3 fail, 2 pending.** The
+failures are aggregate over-abstention (0.255, maximum 0.15), xbrl_auto
+Sufficiency@10 (0.767, minimum 0.90) and the aggregate faithfulness delta (0.872
+against 0.923, limit -0.02). Handwritten over-abstention now passes, by one item.
+
+**Most of the movement is run-to-run variation, not the router.** Ten items
+changed verdict. Eight of them (every seeded and XBRL change) had the same intent,
+filters and generator input in both runs, so generation or claim checking varied.
+One fast run therefore cannot resolve a change of a few points, and the -0.02
+faithfulness delta rule is tighter than the difference seen here.
+
+### Targeted router check `7dd1cae096b9` (9 items)
+
+The fast subset holds one of the five `investment_advice` items, so the five were
+run end to end at `7725387` with the four answerable items most at risk of a wrong
+decline. This is a hand-picked set: its rates are not estimates.
+
+- All 5 advice items: `unsupported`, declined before retrieval. In
+  `89e7ef633136`, two of them were answered.
+- `hw_adversarial_0017`, `seed_0065`, `seed_0068`: answered (PASS). Rejected
+  prompt wordings had declined them.
+- `hw_adversarial_0016`: routed as a lookup but abstained for insufficient
+  evidence; it passed in `89e7ef633136`. Its generator input differed between the
+  runs. The cause was not isolated.
+
+A router-only pass over held-out `heldout_v1_1` (58 questions, not used to write
+the prompt) declined none of 48 answerable questions and 7 of 10 expected-abstain
+questions. The other three ask for filings from fiscal 2010 to 2012, before the
+corpus starts, and would still reach retrieval. That set has no advice questions.
+
+### Where over-abstention comes from in `89e7ef633136`
+
+Of 91 answerable questions that ended in abstention:
+
+- **64 never had a complete gold evidence set in the generator input** (50
+  xbrl_auto, 10 handwritten, 4 llm_seeded). For 40 of the 64 it was in the
+  retrieved list and was lost between retrieval and the generator input.
+- **27 had the evidence and still abstained.**
+- **10 of the 91 contain a truncated citation (F-146):** the model cited
+  `accession:start` instead of `accession:start:end`. All 20 such citations match
+  exactly one supplied chunk. This overlaps the two groups above.
+
 ### Superseded checkpoint `ef31dd964d32`
 
 An earlier full run stopped at 58 of 392 items on a usage limit, on the

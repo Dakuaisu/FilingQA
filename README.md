@@ -103,8 +103,15 @@ per-source tables and the gate comparison are in
   handwritten over-abstention (0.235 and 0.222, maximum 0.15), XBRL-auto
   Sufficiency@10 (0.767, minimum 0.90) and the aggregate faithfulness delta
   (0.903 against 0.923, limit -0.02).
+- **Both false answers were investment-advice questions, and the router now
+  declines them** (F-145, commit `7725387`). All five advice items decline end to
+  end in `7dd1cae096b9`. The full-run numbers above predate that change.
+- **Fast run after the router change, `a93b7ff8111d`:** 16 pass, 3 fail, 2
+  pending. Aggregate over-abstention is 0.255 and answer correctness 0.963. Eight
+  of the ten verdict changes from `4a3c87067afa` happened on identical generator
+  input, so small differences between fast runs are not evidence of a change.
 - Reranking fell back to fused order on 90/392 full-run items and 6/60 fast-run
-  items, so both results are hardware-dependent.
+  items (4/60 in `a93b7ff8111d`), so all three results are hardware-dependent.
 - Generation temperature was not pinned (F-60) and cost is N/A (F-134).
 
 The earlier run `ef31dd964d32` stopped at 58 of 392 items on older code. Its
