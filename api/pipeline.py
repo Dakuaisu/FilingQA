@@ -102,13 +102,15 @@ def answer_fields(a, given: list[str], ctx=None, question: str = "", texts=None,
     """The answer part of a result. Structured (PRD 7.4): claims, the model's own
     abstention (`sufficient_evidence` false), contract violations, and the PRD 7.5
     gate's claims_pre / claims_post / verdict; plain: text only."""
-    from api.generate.claims import contract_violations
+    from api.generate.claims import contract_violations, resolve_citations
 
     if a.structured is None:
         return {"answer": {"text": a.text, "claims": [], "abstained": False}, "verdict": "PASS"}
     doc = a.structured
     abstained = not doc["sufficient_evidence"]
-    out = {"answer": {"text": a.text, "claims": doc["answer_claims"], "abstained": abstained},
+    # `structured` and `contract_violations` keep the ids as the model wrote them.
+    claims = resolve_citations(doc["answer_claims"], given)
+    out = {"answer": {"text": a.text, "claims": claims, "abstained": abstained},
            "verdict": "ABSTAIN" if abstained else "PASS", "structured": doc,
            "contract_violations": contract_violations(doc, given)}  # fmt: skip
     if abstained:
@@ -117,7 +119,6 @@ def answer_fields(a, given: list[str], ctx=None, question: str = "", texts=None,
         from api.verify.verdict import item_verdict
 
         with tracing.span("gate") as gt:
-            claims = doc["answer_claims"]
             g = ctx.gate.verify(question, claims, given, texts or {}, nli_threshold)
             v, why = item_verdict(abstained, g["verify_verdict"], g["claims_pre"])
             post = g["claims_post"]

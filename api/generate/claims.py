@@ -131,6 +131,24 @@ def contract_violations(doc: dict, given: list[str]) -> list[str]:
     return out
 
 
+def resolve_citations(claims: list[dict], given: list[str]) -> list[dict]:
+    """Claims with `accession:start` citations completed to the given chunk id.
+
+    Models sometimes drop the end offset (F-146). An id is completed only when it is
+    exactly a given chunk's accession and start, and only one given chunk has them;
+    anything else is left as written and fails citation validity."""
+    known, by_start = set(given), {}
+    for cid in given:
+        by_start.setdefault(cid.rpartition(":")[0], []).append(cid)
+
+    def full(cid: str) -> str:
+        matches = by_start.get(cid, [])
+        return matches[0] if cid not in known and len(matches) == 1 else cid
+
+    return [{**c, "citations": list(dict.fromkeys(full(x) for x in c["citations"]))}
+            for c in claims]  # fmt: skip
+
+
 def answer_text(doc: dict) -> str:
     """The claims joined as prose, for the free-text numeric fallback and display."""
     if not doc["sufficient_evidence"] and not doc["answer_claims"]:

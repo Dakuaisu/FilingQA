@@ -7,7 +7,14 @@ import json
 import pytest
 
 from api.generate import claude_cli
-from api.generate.claims import SCHEMA, SYSTEM_PROMPT, answer_text, contract_violations, render
+from api.generate.claims import (
+    SCHEMA,
+    SYSTEM_PROMPT,
+    answer_text,
+    contract_violations,
+    render,
+    resolve_citations,
+)
 from api.generate.generator import Answer
 from api.pipeline import answer_fields
 
@@ -67,3 +74,24 @@ def test_answer_fields_keep_claims_and_the_models_abstention():
     f = answer_fields(a, ["a"])
     assert f["answer"]["abstained"] and f["abstain_reason"] == "insufficient_evidence"
     assert answer_fields(Answer("t", "m", 1, 1), ["a"])["answer"]["claims"] == []
+
+
+def test_f146_a_truncated_citation_is_completed_only_when_one_given_chunk_matches():
+    given = ["0-25-1:83.0:83.0", "0-25-1:90.0:95.0", "0-25-1:90.0:99.0", "0-25-2:7.0:7.0"]
+
+    def cites(*ids):
+        return resolve_citations([claim(cites=ids)], given)[0]["citations"]
+
+    assert cites("0-25-1:83.0") == ["0-25-1:83.0:83.0"]
+    assert cites("0-25-1:83.0", "0-25-1:83.0:83.0") == ["0-25-1:83.0:83.0"]
+    # ambiguous, unknown, a prefix of a start, an accession alone, and a wrong end offset
+    for bad in ("0-25-1:90.0", "0-25-1:84.0", "0-25-1:8", "0-25-2", "0-25-1:83.0:84.0"):
+        assert cites(bad) == [bad]
+
+
+def test_f146_answer_fields_repair_the_answer_and_keep_what_the_model_wrote():
+    raw = doc([claim(cites=("a:1.0",))])
+    f = answer_fields(Answer("t", "m", 1, 1, "claude_cli", structured=raw), ["a:1.0:2.0"])
+    assert f["answer"]["claims"][0]["citations"] == ["a:1.0:2.0"]
+    assert f["structured"]["answer_claims"][0]["citations"] == ["a:1.0"]
+    assert f["contract_violations"] == ["c1: cites chunks not given ['a:1.0']"]
