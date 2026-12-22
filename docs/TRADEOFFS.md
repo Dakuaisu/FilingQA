@@ -3759,3 +3759,50 @@ this entry. The four changes are tested together. Keep them if all of these hold
 
 If any fails, revert or narrow the change responsible before a full golden run. No
 rerolls, and no rule changes after seeing outcomes.
+
+**Outcome (four runs, 58/58 items each, clean trees):** all four conditions hold, so the
+changes stay.
+
+| Run | Arm | Over-abstention | False answers | Faithfulness (pre) | Evidence reached generator |
+|---|---|---|---|---|---|
+| `143ac5f4fe7f` | control | 7/48 | 0/10 | 0.923 | 40/48 |
+| `acd4e74d2701` | treatment | 3/48 | 0/10 | 0.959 | 45/48 |
+| `68c695b60b25` | control | 6/48 | 0/10 | 0.908 | 41/48 |
+| `8d97f84b60d8` | treatment | 3/48 | 0/10 | 0.956 | 45/48 |
+
+## 2026-12-23 — Period phrases, statement ranking and lost units
+
+- Decided by: owner delegated ("do your recommended and get everything fixed")
+- Findings: F-124, F-148, F-149, F-150
+
+1. **Lost units (F-148).** Two correct held-out answers failed in all four runs above. A
+   percent table had lost its percent signs, and a scale on one column was applied to a
+   store count in another. Both now count as unit unknown, which F-130 already keeps.
+   This was found on held-out items, so those two are no longer a held-out test of it.
+2. **Year-to-date and wrapped period labels (F-149), replacing F-124's "no fourth
+   rule".** That decision waited for hand-written items to show which phrasings matter.
+   "First half of FY2025" and "first 24 weeks of FY2026" now appear in 9 of them. In
+   `89e7ef633136`, 44 golden items lost their period filter this way and searched every
+   year. "First three quarters of fiscal 2024" now means the Q3 10-Q; also accepted are
+   "the end of the second quarter of", "second-quarter fiscal 2025" and a trailing
+   "(FY2024)". Bare years and approximate dates stay unresolved.
+3. **Statement ranking (F-150), a deviation from PRD 7.2's two branches.** Commentary
+   tables repeat a statement's line items and outrank it. For lookups and comparisons
+   with a company and a period, the primary statements of those filings are ranked by
+   BM25 as a third RRF branch, at the same weight as the others.
+
+Retrieval replay with the recorded routes, Sufficiency@10:
+
+| Step | golden | xbrl_auto | llm_seeded | handwritten | heldout_v1_1 |
+|---|---|---|---|---|---|
+| before | 255/332 | 140/200 | | | 39/48 |
+| with 2 | 271/332 | 155/200 | 69/72 | 47/60 | 39/48 |
+| with 2 and 3 | 303/332 | 185/200 | 68/72 | 50/60 | 40/48 |
+
+The `xbrl_auto` items are generated from facts that sit in the primary statements, so
+that slice favours change 3 by construction. The held-out gain is one item. The seeded
+slice loses one.
+
+**Check before keeping them:** one held-out run on the commit that adds this entry must
+have over-abstention no higher than 6/48 (the best control above) and 0/10 false
+answers. No reroll.
