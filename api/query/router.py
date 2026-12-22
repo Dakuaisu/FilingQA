@@ -180,6 +180,21 @@ def allowed_chunks(meta: list[tuple[str, str, int, int | None, str]], f: dict) -
     return out
 
 
+# A primary statement by its table title: income, operations, earnings, balance sheet,
+# financial position or cash flows, with any of the filers' "consolidated" variants.
+STATEMENT_TITLE = re.compile(
+    r"statements? of (?:consolidated )?(?:income|operations|earnings|cash flows|"
+    r"financial position)|balance sheets?", re.I)  # fmt: skip
+TABLE_TITLES_SQL = r"""
+    SELECT chunk_id, substring(text from '\[Table: ([^|\]]*)') FROM chunks
+     WHERE text LIKE '%[Table: %'
+"""
+
+
+def statement_chunks(titles: list[tuple[str, str | None]]) -> set[str]:
+    return {cid for cid, title in titles if title and STATEMENT_TITLE.search(title)}
+
+
 PERIOD_ENDS_SQL = """
     SELECT c.ticker, f.period_end, f.fiscal_year, f.fiscal_quarter
       FROM filings f JOIN companies c USING (cik)

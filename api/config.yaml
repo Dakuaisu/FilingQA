@@ -235,6 +235,10 @@ retrieval:
     backend: bm25           # bm25 | postgres_fts (the Phase 2 artifact, F-108)
     k1: 1.2
     b: 0.75
+  # Routed pipeline (F-150): the primary financial statements of the filings the
+  # question names, BM25-ranked, as a third RRF branch. Lookups and comparisons only.
+  # The weight equals the other branches'; it was not tuned.
+  statements: { k: 10, weight: 1.0 }
 
 # Cross-encoder reranking (PRD 7.3, Appendix A) over the fused top-50.
 rerank:

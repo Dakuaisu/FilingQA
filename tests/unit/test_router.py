@@ -16,6 +16,7 @@ from api.query.router import (
     parse,
     render,
     resolve_period,
+    statement_chunks,
 )
 
 TICKERS = {"AAPL", "BAC", "COST", "JPM", "NVDA", "PFE", "TGT", "XOM"}
@@ -149,3 +150,15 @@ def test_dense_search_dispatches_on_config(monkeypatch):
     ]
     assert r.dense_search(None, "v", 5, {"dense_search": "hnsw", "hnsw_ef_search": 100}) == ["hnsw"]
     assert r.dense_search(None, "v", 5, {"hnsw_ef_search": 100}) == ["exact"]
+
+
+def test_f150_statement_titles():
+    keep = [
+        "CONSOLIDATED STATEMENTS OF INCOME", "Condensed Consolidated Balance Sheets",
+        "Consolidated Statement of Cash Flows", "Consolidated balance sheets (unaudited)",
+        "CONDENSED CONSOLIDATED STATEMENTS OF OPERATIONS (Unaudited)",
+    ]  # fmt: skip
+    drop = ["Liquidity and Capital Resources", "Consumer Banking", "Note 2 - Revenue",
+            "Consolidated Statements of Shareholders' Equity", None]  # fmt: skip
+    titles = [(str(i), t) for i, t in enumerate(keep + drop)]
+    assert statement_chunks(titles) == {str(i) for i in range(len(keep))}

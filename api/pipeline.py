@@ -41,7 +41,7 @@ class Context:
         if pipeline in ("config_4_rerank", "config_4_routed"):
             self.reranker = load_reranker(self.rrcfg)
         if pipeline == "config_4_routed":
-            from api.query.router import PERIOD_ENDS_SQL
+            from api.query.router import PERIOD_ENDS_SQL, TABLE_TITLES_SQL, statement_chunks
 
             self.router = router()
             self.companies = yaml.safe_load(TEMPLATES.read_text(encoding="utf-8"))["company_names"]
@@ -49,6 +49,7 @@ class Context:
                 "SELECT chunk_id, ticker, fiscal_year, fiscal_quarter, form_type FROM chunks"
             ).fetchall()
             self.period_ends = conn.execute(PERIOD_ENDS_SQL).fetchall()
+            self.statements = statement_chunks(conn.execute(TABLE_TITLES_SQL).fetchall())
         self.gate = None
         if generation().get("structured"):
             from api.config import verification
@@ -180,7 +181,12 @@ def answer_question(
                 "latency_s": round(time.monotonic() - t0, 2),
                 "answered_at": datetime.now(UTC).isoformat(timespec="seconds")}  # fmt: skip
     allowed = allowed_chunks(ctx.chunk_meta, f) if f else None
-    k, w = budget["k"], rc["weights"]
+    k, w, st = budget["k"], rc["weights"], rc["statements"]
+    # Commentary tables repeat a statement's line items and outrank it (F-150). Without
+    # a company and period the statements of every filing would compete.
+    statements = (allowed & ctx.statements
+                  if f and f["tickers"] and f["periods"] and intent in ("lookup", "comparison")
+                  else set())  # fmt: skip
     per_query = []
     for q in queries_for(question, route, budget):
         t_retrieve = time.monotonic()
@@ -191,7 +197,10 @@ def answer_question(
             if allowed is not None:
                 dense = dense_filtered_top_k(conn, vec, k, allowed) if allowed else []
                 sp = [c for c, _ in ctx.index.search(q, k, allowed)]
-                fused = rrf_fuse([dense, sp], [w["dense"], w["sparse"]], rc["rrf_k"])[:k]
+                main = ([c for c, _ in ctx.index.search(q, st["k"], statements)]
+                        if statements else [])  # fmt: skip
+                fused = rrf_fuse([dense, sp, main], [w["dense"], w["sparse"], st["weight"]],
+                                 rc["rrf_k"])[:k]  # fmt: skip
                 zero = not fused
             if not fused:  # unfiltered, or the filter returned nothing (filter_zero_recall)
                 dense = dense_search(conn, vec, k, rc)
