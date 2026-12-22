@@ -84,6 +84,23 @@ def test_per_share_figures_in_a_millions_table_that_says_except_per_share():
     assert one("Diluted EPS was $1.08 for Q2 FY2027.", fig, chunks)["unit_ok"] is True
 
 
+def test_f90_per_share_cents_under_a_bare_millions_caption():
+    table = (
+        "[Table: Net income per share | in millions]\n| Diluted | $ 18.21 |\n| Net income | 8,099 |"
+    )
+    eps = {"value": 18.21, "unit": "ones", "currency": "USD", "period": "FY2025",
+           "concept": "Diluted net income per common share"}  # fmt: skip
+    assert one("Diluted net income per common share was $18.21 for fiscal 2025.", eps,
+               {"t": table})["unit_ok"] is True  # fmt: skip
+    # An amount in millions mislabelled as per share is printed without cents.
+    wrong = {**eps, "value": 8099}
+    assert one("Net income per share was $8,099 for fiscal 2025.", wrong,
+               {"t": table})["unit_ok"] is False  # fmt: skip
+    # Cents alone do not lift the caption's scale for a figure that is not per share.
+    other = {**eps, "concept": "Net income"}
+    assert one("Net income was $18.21 for fiscal 2025.", other, {"t": table})["unit_ok"] is False
+
+
 def test_prose_scale_words_and_percentages():
     fig = {"value": 391.0, "unit": "billions", "currency": "USD", "period": "FY2024",
            "concept": "Revenue"}  # fmt: skip

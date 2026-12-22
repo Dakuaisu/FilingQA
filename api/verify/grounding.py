@@ -18,7 +18,7 @@ from eval.metrics.numeric import FIGURE, FIGURE_UNITS, SCALE_WORDS, mask
 
 CAPTION = re.compile(r"^\[Table:[^\n]*\|\s*in\s+(thousands|millions|billions)\b", re.I | re.M)
 EXCEPT_PER_SHARE = re.compile(r"except\s+(?:for\s+)?per[\s-]share", re.I)
-PER_SHARE = re.compile(r"\b(?:per[\s-]+share|eps)\b", re.I)
+PER_SHARE = re.compile(r"\b(?:per[\s-]+(?:common[\s-]+)?share|eps)\b", re.I)
 PERIOD = re.compile(
     r"\b(?:Q[1-4]|FY\s?'?\d{2,4}|fiscal\s+(?:year\s+)?\d{4}|(?:19|20)\d{2}|"
     r"(?:year|quarter|months|weeks)\s+ended)\b"
@@ -43,6 +43,7 @@ class ChunkNumbers:
     except_per_share: bool = False
     zero_span: bool = False  # holds an inline-XBRL span of value 0 (F-82)
     unscaled: set[Decimal] = field(default_factory=set)  # printed bare, chunk states no scale
+    cents: set[Decimal] = field(default_factory=set)  # printed bare with exactly two decimals
 
 
 def _figures(text: str):
@@ -63,6 +64,8 @@ def chunk_numbers(text: str, zero_span: bool = False) -> ChunkNumbers:
             out.pct.add(v)
             continue
         out.raw.add(v)
+        if not m.group("scale") and _decimals(m.group("num")) == 2:
+            out.cents.add(v)
         if m.group("scale"):
             out.scaled.add(v * Decimal(10) ** SCALE_WORDS[m.group("scale").lower()])
         elif scale is not None:
@@ -151,8 +154,10 @@ def unit_ok(figure: dict | None, chunks: dict[str, ChunkNumbers], text: str) -> 
             if f.value in c.pct:
                 return True
             continue
+        # Many per-share rows sit under a bare "in millions" caption (F-90). Amounts in
+        # millions are printed without cents, so a per-share value with cents is as printed.
         as_is = (ones and f.value in c.unscaled) or (
-            per_share and c.except_per_share and f.value in c.raw
+            per_share and (f.value in c.cents or (c.except_per_share and f.value in c.raw))
         )
         if f.value in c.scaled or (f.value == 0 and c.zero_span) or as_is:
             return True
