@@ -201,9 +201,10 @@ def answer_question(
                    dense_search=rc.get("dense_search", "exact"))  # fmt: skip
         retrieve_seconds = time.monotonic() - t_retrieve
         with tracing.span("rerank") as rk:
-            texts = texts_for(conn, fused)
-            ranked, secs = rerank_one(ctx.reranker, q, [(c, texts[c]) for c in fused])
-            post, fell = post_for_query(fused, ranked, secs, rr, budget["top_n"])
+            head = fused[: rr["depth"]]
+            texts = texts_for(conn, head)
+            ranked, secs = rerank_one(ctx.reranker, q, [(c, texts[c]) for c in head])
+            post, fell = post_for_query(fused, ranked, secs, rr, budget["top_n"], rc["rrf_k"])
             rk.set(seconds=secs, fell_back=fell, kept=len(post))
         per_query.append({"query": q, "filter_zero_recall": zero, "retrieved": fused,
                           "retrieved_post_rerank": post, "rerank_seconds": secs,

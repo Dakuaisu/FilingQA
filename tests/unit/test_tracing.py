@@ -48,7 +48,7 @@ def make_ctx():
         companies={"AAPL": "Apple"}, router={"tier": "tier_small", "budgets": budgets},
         rcfg={"metadata_filter": True, "filter_confidence_min": 0.6, "rrf_k": 60,
               "weights": {"dense": 1, "sparse": 1}, "dense_search": "exact"},
-        rrcfg={"timeout_ms": 800, "score_floor": 0.3},
+        rrcfg={"timeout_ms": 800, "score_floor": 0.3, "depth": 20},
         chunk_meta=[(CID, "AAPL", 2024, None, "10-K")],
         period_ends=[("AAPL", date(2024, 9, 28), 2024, None)],
         model=None, emb=None, reranker=None, gate=Gate(), index=index,

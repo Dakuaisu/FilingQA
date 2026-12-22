@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 from api.query.rerank import apply_floor, top_n_for
+from api.query.retrieve import rrf_fuse
 
 PIPELINES = ("config_1_dense", "config_3_hybrid", "config_4_rerank", "config_4_routed")
 
@@ -120,11 +121,18 @@ def queries_for(question: str, route: dict | None, budget: dict) -> list[str]:
 
 
 def post_for_query(fused: list[str], reranked: list[tuple[str, float]], seconds: float,
-                   rerank_cfg: dict, top_n: int) -> tuple[list[str], bool]:  # fmt: skip
-    """One query's post-rerank list and whether it fell back to RRF order (PRD 7.3)."""
+                   rerank_cfg: dict, top_n: int, rrf_k: int) -> tuple[list[str], bool]:  # fmt: skip
+    """One query's post-rerank list and whether it fell back to RRF order (PRD 7.3).
+
+    The reranked order is fused with the retrieval order rather than replacing it: the
+    reranker alone dropped chunks both branches ranked first (F-147). `reranked` may
+    cover only the head of `fused`. The floor decides whether anything is relevant
+    enough to answer from; nothing above it returns an empty list."""
     if seconds * 1000 > rerank_cfg["timeout_ms"]:
         return fused[:top_n], True
-    return [c for c, _ in apply_floor(reranked, rerank_cfg["score_floor"])[:top_n]], False
+    if not apply_floor(reranked, rerank_cfg["score_floor"]):
+        return [], False
+    return rrf_fuse([[c for c, _ in reranked], fused], [1.0, 1.0], rrf_k)[:top_n], False
 
 
 def interleave(lists: list[list[str]], n: int) -> list[str]:

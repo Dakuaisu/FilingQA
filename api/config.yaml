@@ -245,6 +245,7 @@ rerank:
   revision: 2cfc18c9415c912f9d8155881c133215df768a70
   top_n: 8                  # PRD 7.3; synthesis items take top_n_synthesis
   top_n_synthesis: 10
+  depth: 20                 # routed pipeline: fused candidates scored per query (F-147)
   score_floor: 0.30         # sigmoid-normalized (F-112)
   floor_calibration: calibrated  # eval/runs/4b5036b69ca0.f112.json
   # Over it, fall through to RRF order (PRD 7.3). 3000 ms by OWNER DECISION D1,
@@ -381,10 +382,12 @@ verification:
 router:
   tier: tier_small
   budgets:
-    lookup: {tier: tier_small, k: 20, top_n: 5, sub_queries: 1}
-    comparison: {tier: tier_large, k: 50, top_n: 8, sub_queries: 2}
-    synthesis: {tier: tier_large, k: 50, top_n: 10, sub_queries: 1}
-    unrouted: {tier: tier_small, k: 50, top_n: 8, sub_queries: 1}
+    # k 50 and top_n 15 for every intent, over PRD 7.1's 20/5, 50/8 and 50/10: those
+    # cut complete evidence that retrieval had found (F-147, TRADEOFFS 2026-12-23).
+    lookup: {tier: tier_small, k: 50, top_n: 15, sub_queries: 1}
+    comparison: {tier: tier_large, k: 50, top_n: 15, sub_queries: 2}
+    synthesis: {tier: tier_large, k: 50, top_n: 15, sub_queries: 1}
+    unrouted: {tier: tier_small, k: 50, top_n: 15, sub_queries: 1}
 
 # Hand-written items (PRD 11.1, Stage 4; authored by the owner). Counts per PRD 11.1.
 eval_handwritten:

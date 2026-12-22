@@ -124,8 +124,23 @@ def test_budgets_follow_prd_7_1_intents():
 def test_post_rerank_per_query_and_interleave():
     cfg = {"timeout_ms": 800, "score_floor": 0.3}
     ranked = [("b", 0.9), ("a", 0.5), ("c", 0.1)]
-    assert post_for_query(["a", "b", "c"], ranked, 0.2, cfg, 5) == (["b", "a"], False)
-    assert post_for_query(["a", "b", "c"], ranked, 0.9, cfg, 2) == (["a", "b"], True)
+    fused = ["a", "b", "c", "d"]  # d: past the reranked head
+    assert post_for_query(fused, ranked, 0.2, cfg, 5, 60) == (["a", "b", "c", "d"], False)
+    assert post_for_query(fused, ranked, 0.2, cfg, 2, 60) == (["a", "b"], False)
+    assert post_for_query(fused, ranked, 0.9, cfg, 2, 60) == (["a", "b"], True)
+
+
+def test_f147_the_first_retrieved_chunk_survives_a_poor_rerank_and_the_floor_still_abstains():
+    cfg = {"timeout_ms": 800, "score_floor": 0.3}
+    fused = [f"c{i}" for i in range(20)]
+    ranked = [(c, 0.9) for c in fused[1:]] + [("c0", 0.1)]
+    post, _ = post_for_query(fused, ranked, 0.2, cfg, 5, 60)
+    assert post[0] == "c1" and "c0" not in post
+    assert "c0" in post_for_query(fused, ranked, 0.2, cfg, 15, 60)[0]
+    assert post_for_query(fused, [(c, 0.1) for c in fused], 0.2, cfg, 5, 60) == ([], False)
+
+
+def test_interleave():
     assert interleave([["a", "b", "c"], ["x", "a", "y"]], 4) == ["a", "x", "b", "c"]
     assert interleave([[], []], 8) == []
 
