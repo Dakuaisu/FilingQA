@@ -3716,3 +3716,46 @@ after seeing outcomes.
 - Status: OWNER DECISION (preregistered rule)
 
 Retain dense:sparse 1:1. The six-run evidence, exact count comparisons, item flips, fallback counts and gate records are in `eval/runs/heldout-v1_1-rrf-six-689d6a4.json`. All four preregistered conditions were evaluated; 10 negatives per run remain a narrow safety check.
+
+## 2026-12-23 — Evidence selection, truncated citations and per-share units, with a held-out check
+
+- Decided by: owner delegated ("do your recommended and get everything fixed")
+- Findings: F-90, F-146, F-147
+
+In full run `89e7ef633136`, 91 of 332 answerable questions ended in abstention. Four
+changes address causes found there:
+
+1. **Context selection (F-147), a deviation from PRD 7.1 and 7.3.** The reranked order
+   replaced the retrieval order and only 5, 8 or 10 chunks were kept. Now the two orders
+   are fused with RRF, 15 chunks are kept for every intent, lookups search 50 deep
+   instead of 20, and the reranker scores the top 20 per query. The score floor still
+   abstains when nothing clears it, but no longer removes single chunks. Replayed with
+   the recorded routes and no timeouts, complete evidence reaches the generator on
+   283/332 golden items instead of 203/332.
+   *Alternatives:* a larger top-n with the reranker alone (264/332 at 15); fused order
+   with no reranker (265/332 at 15); reranking all 50 (288/332, for 2.5 times the
+   reranker work, which would cause more timeouts).
+   *Cost:* roughly two to three times the generator's evidence tokens.
+2. **Truncated citations (F-146).** `accession:start` is completed to
+   `accession:start:end` only when exactly one supplied chunk has that accession and
+   start. Every later check still runs on the completed id, and the run keeps the id as
+   the model wrote it.
+3. **Per-share units (F-90).** A per-share figure printed with cents is accepted under a
+   bare "in millions" caption. Amounts in millions are printed without cents.
+4. **Generator prompt.** State only what was asked, copy chunk ids in full, and cite the
+   chunk of every figure a claim mentions.
+
+**Preregistered check.** The settings were chosen on `golden_v1`, and the retrieval
+replay was also viewed on `heldout_v1_1` (40/48 to 47/48) before this was written. No
+end-to-end held-out result has been seen. Run the full pipeline on `heldout_v1_1` (48
+answerable, 10 unanswerable) with Haiku 5.5 as the small tier, in the order control,
+treatment, control, treatment. Control is `791c1e1`; treatment is the commit that adds
+this entry. The four changes are tested together. Keep them if all of these hold:
+
+1. mean over-abstention is strictly lower than control's;
+2. the worst treatment over-abstention is no higher than the best control's;
+3. total false answers are no higher than control's;
+4. mean faithfulness (pre) is no more than 0.02 below control's.
+
+If any fails, revert or narrow the change responsible before a full golden run. No
+rerolls, and no rule changes after seeing outcomes.
