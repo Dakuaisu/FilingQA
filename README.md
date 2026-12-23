@@ -84,23 +84,22 @@ Generation temperature was not pinned (F-60). No per-query price is available (F
 
 ### Haiku 5.5 — current results
 
-Full `golden_v1` run `1d458c9319bb` (392 items, clean commit `8a13656`). Served
+Full `golden_v1` run `cdcc98ff4291` (392 items, clean commit `1284271`). Served
 generation models: `claude-haiku-5-5` and `claude-sonnet-5-5`. Per-source tables and
-caveats are in [RESULTS](docs/RESULTS.md#haiku-55-after-the-evidence-and-verifier-fixes-2026-12-23).
+caveats are in [RESULTS](docs/RESULTS.md#haiku-55-with-paragraph-search-and-the-first-passing-gate-2026-12-23).
 
-- **Full run, aggregate:** answer correctness 0.973 over 322 judged answers,
-  Sufficiency@10 0.913, faithfulness (pre) 0.968, over-abstention 0.030, and none of 60
-  unanswerable questions answered. The previous Haiku 5.5 run, `89e7ef633136`, had
-  0.900, 0.741, 0.886, 0.274 and two false answers.
+- **Full run, aggregate:** answer correctness 0.973 over 324 judged answers,
+  Sufficiency@10 0.937, faithfulness (pre) 0.959, over-abstention 0.024, and none of 60
+  unanswerable questions answered. The first Haiku 5.5 run, `89e7ef633136`, had 0.900,
+  0.741, 0.886, 0.274 and two false answers.
 - **`golden_v1` was used to find the fixes, so treat those as in-sample.** On the
-  held-out set (`3721d294c865`, 58 questions) 1 of 48 answerable questions abstained,
-  against 6 and 7 in the control runs, with no false answers.
-- **The fast gate passes:** `700a568f4cc8`, 21 of 21 rows, on the later commit
-  `1284271`. See [where the gate stands](#where-the-gate-stands).
-- **Natural phrasing did not improve in retrieval:** 20 of 30 such questions have their
-  evidence in the top 10, against 94% of generated ones. Paragraph search (F-151) raises
-  that to 23 of 30 in a retrieval replay; no full run has measured it.
-- The generator reads about twice as many input tokens as before.
+  held-out set (`dffade66eb9f`, 58 questions) 2 of 48 answerable questions abstained,
+  against 6 and 7 before the fixes, with no false answers. The reranker mostly timed out
+  in that run.
+- **The fast gate passes:** `700a568f4cc8`, 21 of 21 rows. See
+  [where the gate stands](#where-the-gate-stands).
+- **Natural phrasing is still the weak spot:** 23 of 30 such questions have their
+  evidence in the top 10, against 95% of generated ones.
 - Not a controlled comparison with Haiku 4.5: the pipeline changed as well as the model.
   Generation temperature was not pinned (F-60). Cost is about $0.009 per question,
   estimated from API list prices, not billed (F-134).

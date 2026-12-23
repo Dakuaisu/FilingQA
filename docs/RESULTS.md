@@ -817,10 +817,39 @@ no per-query price is available (F-134).
 ## Haiku 5.5 with paragraph search, and the first passing gate (2026-12-23)
 
 Clean commit `1284271`. Adds F-151 (paragraph search for descriptive questions) and
-list-price cost (F-134) to the system in the next section. **No full `golden_v1` run
-exists for this version yet**, so the full-run numbers below describe the previous one.
+list-price cost (F-134) to the system in the next section.
 
-**The machine was overloaded during all three runs** (about 25 GB of swap in use). The
+### Full run `cdcc98ff4291` (392 items)
+
+Run on a quieter machine: 1 reranker timeout. Correctness was judged on 324 of 324
+eligible answers. The last column is the previous version.
+
+| Metric | xbrl_auto | llm_seeded | handwritten | aggregate | aggregate, `1d458c9319bb` |
+|---|---|---|---|---|---|
+| Sufficiency@10 | 0.950 | 0.958 | 0.867 | 0.937 | 0.913 |
+| Faithfulness (pre) | 0.966 | 0.980 | 0.932 | 0.959 | 0.968 |
+| Claim retention | 0.966 | 0.980 | 0.932 | 0.959 | 0.968 |
+| Citation coverage | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+| Answer correctness | 0.973 | 0.980 | 0.964 | 0.973 | 0.973 |
+| False-answer rate | N/A | N/A | 0.000 | 0.000 | 0.000 |
+| Over-abstention rate | 0.015 | 0.014 | 0.067 | 0.024 | 0.030 |
+| XBRL contradiction rate | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 |
+
+324 of 332 answerable questions answered, 8 abstained; 60 of 60 unanswerable abstained.
+Complete evidence reached the generator on 319 (314 before). Natural-phrasing
+Sufficiency@10 is 23/30 (20/30 before) and the phrasing gap 0.186 (0.271 before).
+Estimated cost is $0.0094 per question.
+
+- **Read the aggregate as "no worse", not "better".** Faithfulness is slightly lower and
+  over-abstention slightly lower; both are within the variation seen between runs. Seven
+  items that abstained now answer, and five that answered now abstain.
+- Those five are `hw_adversarial_0017`, `hw_natural_phrasing_0005`, `seed_0007`,
+  `xbrl_0094` and `xbrl_0104`. Four had their evidence.
+- `golden_v1` was used to choose the changes, so these numbers are in-sample.
+
+### Held-out check and gate
+
+**The machine was overloaded during the three runs below** (about 25 GB of swap in use). The
 reranker timed out on 47 of 51 held-out items, and on 31 and 47 of the 60-item runs, and
 fell back to the retrieval order. The results are hardware-dependent and mostly measure
 the fallback path, not reranking.
