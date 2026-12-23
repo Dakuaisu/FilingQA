@@ -3872,3 +3872,26 @@ some would recover by chance.
 **Check, written before any held-out run:** one run on `heldout_v1_1` at the commit that
 adds this entry must have at most 3 of 48 answerable abstentions, no false answers in 10,
 and faithfulness (pre) of at least 0.94. No reroll. If it fails, change 2 is reverted.
+
+**Outcome, and a second version (F-146, F-152, F-153, F-154).** `c572285d9315` met the rule
+(0 of 48 abstentions, 0 of 10 false answers, faithfulness 0.985). The full run on the same
+commit, `d095b9dee1a8`, then gave one false answer in 60 (`hw_unanswerable_0005`): asked for
+a rate per warehouse, it reported company totals, which the new false-premise rule invited.
+Changes since:
+
+- the false-premise rule covers only what the evidence directly contradicts, and a missing
+  breakdown counts as missing evidence;
+- the filer's own name for a line is accepted (merchandise costs are cost of revenue);
+- a miscopied end offset in a citation is corrected like a dropped one, when exactly one
+  supplied chunk has that accession and start;
+- a percentage-point change is grounded as the difference of two grounded percentages;
+- pieces of a split table state their period (F-154). Splitting repeated only the first
+  period's heading, so 260 pieces showed figures under another date or none. The stored
+  chunks are frozen, so the text is corrected when read; the chunker still has the defect.
+
+A development run on all 60 unanswerable items and 24 weak ones gave no false answers.
+
+**Check, written before the run:** one run on `heldout_v1_1` at the commit that adds this
+paragraph, with the same rule (at most 3 of 48, none of 10, faithfulness at least 0.94), and
+one full run with no more than 1 false answer in 60. No reroll. `heldout_v1_1` has now been
+run many times during development, so it is a regression check rather than fresh evidence.
