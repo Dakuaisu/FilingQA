@@ -99,6 +99,35 @@ def build(rows: list[tuple[str, str]], key: str, k1: float, b: float) -> Index:
     return Index(key, k1, b, [cid for cid, _ in rows], lengths, avgdl, postings)
 
 
+def paragraphs(chunk_id: str, text: str) -> list[tuple[str, str]]:
+    """(passage_id, text) per paragraph of a prose chunk, each with the context header;
+    a chunk holding a table is one passage. A passage id is `<chunk_id>#<n>`."""
+    header, *body = text.split("\n")
+    body = [x for x in body if x.strip()]
+    if not body or any(x.startswith("|") for x in body):
+        return [(f"{chunk_id}#0", text)]
+    return [(f"{chunk_id}#{i}", f"{header}\n{x}") for i, x in enumerate(body)]
+
+
+@dataclass
+class Passages:
+    """BM25 over paragraphs, returning their chunks (F-151). A prose chunk packs several
+    topics, which hides a paragraph that answers the question from chunk-level scoring."""
+
+    index: Index
+
+    def search(self, question: str, k: int, allowed: set[str] | None = None) -> list[str]:
+        """Top-k chunk ids, each ranked by its best paragraph."""
+        out: dict[str, None] = {}
+        for pid, _ in self.index.search(question, self.index.n):
+            cid = pid.rpartition("#")[0]
+            if allowed is None or cid in allowed:
+                out.setdefault(cid)
+                if len(out) == k:
+                    break
+        return list(out)
+
+
 def load_or_build(path, rows: list[tuple[str, str]], chunker_version: str, k1: float, b: float):
     """The cached index if its key, k1 and b match; otherwise a fresh one, cached.
     Returns (index, rebuilt)."""

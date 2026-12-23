@@ -185,6 +185,19 @@ def allowed_chunks(meta: list[tuple[str, str, int, int | None, str]], f: dict) -
 STATEMENT_TITLE = re.compile(
     r"statements? of (?:consolidated )?(?:income|operations|earnings|cash flows|"
     r"financial position)|balance sheets?", re.I)  # fmt: skip
+
+
+def _words(text: str) -> str:
+    text = re.sub(r"['\u2019]", "", text.lower()).replace("-", " ")
+    return " ".join(re.sub(r"[^a-z0-9 ]+", " ", text).split())
+
+
+def names_line_item(question: str, phrases: list[str]) -> bool:
+    """The question names a financial-statement line item as a whole phrase."""
+    padded = f" {_words(question)} "
+    return any(f" {_words(p)} " in padded for p in phrases)
+
+
 TABLE_TITLES_SQL = r"""
     SELECT chunk_id, substring(text from '\[Table: ([^|\]]*)') FROM chunks
      WHERE text LIKE '%[Table: %'

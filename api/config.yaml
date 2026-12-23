@@ -236,7 +236,8 @@ retrieval:
     k1: 1.2
     b: 0.75
   # Routed pipeline (F-150): the primary financial statements of the filings the
-  # question names, BM25-ranked, as a third RRF branch. Lookups and comparisons only.
+  # question names, BM25-ranked, as a third RRF branch. Comparisons, and lookups that
+  # name a line item, only; other questions add a paragraph-level BM25 branch (F-151).
   # The weight equals the other branches'; it was not tuned.
   statements: { k: 10, weight: 1.0 }
 

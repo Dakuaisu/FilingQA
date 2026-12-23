@@ -141,6 +141,20 @@ def load_bm25(conn: psycopg.Connection, sparse_cfg: dict):
     return bm25.load_or_build(path, rows, chunker_version(), sparse_cfg["k1"], sparse_cfg["b"])
 
 
+def load_passages(conn: psycopg.Connection, sparse_cfg: dict):
+    """The paragraph-level BM25 index (F-151), cached beside the chunk-level one."""
+    from api.chunk.store import chunker_version
+    from api.config import data_dir
+    from api.query import bm25
+
+    rows = conn.execute("SELECT chunk_id, text FROM chunks ORDER BY chunk_id").fetchall()
+    passages = [p for cid, text in rows for p in bm25.paragraphs(cid, text)]
+    path = data_dir() / "cache" / f"bm25p_k1{sparse_cfg['k1']}_b{sparse_cfg['b']}.pkl"
+    index, _ = bm25.load_or_build(path, passages, chunker_version(), sparse_cfg["k1"],
+                                  sparse_cfg["b"])  # fmt: skip
+    return bm25.Passages(index)
+
+
 def sparse(
     conn: psycopg.Connection, question: str, k: int, sparse_cfg: dict, index=None
 ) -> list[str]:

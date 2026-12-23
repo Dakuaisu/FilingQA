@@ -6,7 +6,15 @@ import math
 
 import pytest
 
-from api.query.bm25 import StaleIndexError, build, corpus_key, load_or_build, tokenize
+from api.query.bm25 import (
+    Passages,
+    StaleIndexError,
+    build,
+    corpus_key,
+    load_or_build,
+    paragraphs,
+    tokenize,
+)
 
 
 def test_tokenizer_keeps_filing_tokens_intact():
@@ -54,3 +62,19 @@ def test_cache_is_reused_rebuilt_on_change_and_stale_use_refused(tmp_path):
     idx.check(corpus_key("v2", rows))
     with pytest.raises(StaleIndexError):
         idx.check(corpus_key("v1", rows))
+
+
+def test_f151_a_buried_paragraph_ranks_its_chunk():
+    long = "\n".join(["[NVDA | 10-K]"] + ["Our developer program supports many software tools."] * 6
+                     + ["We use wafer foundries to make our chips."])  # fmt: skip
+    table = "[NVDA | 10-K]\n[Table: Wafer | in millions]\n| wafer | 1 |"
+    assert [p for p, _ in paragraphs("a", long)] == [f"a#{i}" for i in range(7)]
+    assert paragraphs("a", long)[6][1] == "[NVDA | 10-K]\nWe use wafer foundries to make our chips."
+    assert paragraphs("t", table) == [("t#0", table)]
+    other = "[NVDA | 10-K]\nWafer foundries are far away."
+    rows = [p for cid, t in (("a", long), ("b", other)) for p in paragraphs(cid, t)]
+    idx = Passages(build(rows, "k", 1.2, 0.75))
+    assert set(idx.search("wafer foundries", 5)) == {"a", "b"}
+    assert idx.search("developer program", 5) == ["a"]  # six paragraphs, one chunk
+    assert idx.search("wafer foundries", 5, allowed={"b"}) == ["b"]
+    assert idx.search("wafer foundries", 5, allowed=set()) == []

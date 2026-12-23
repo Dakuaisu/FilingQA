@@ -13,6 +13,7 @@ from api.query.router import (
     RouterParseError,
     allowed_chunks,
     filters,
+    names_line_item,
     parse,
     render,
     resolve_period,
@@ -162,3 +163,12 @@ def test_f150_statement_titles():
             "Consolidated Statements of Shareholders' Equity", None]  # fmt: skip
     titles = [(str(i), t) for i, t in enumerate(keep + drop)]
     assert statement_chunks(titles) == {str(i) for i in range(len(keep))}
+
+
+def test_f151_line_items_match_whole_phrases():
+    items = ["net income", "long-term debt", "stockholders equity", "assets"]
+    assert names_line_item("What was Costco's net income in fiscal 2025?", items)
+    assert names_line_item("How did long term debt change?", items)
+    assert names_line_item("Total Stockholders\u2019 Equity, fiscal 2025?", items)
+    assert not names_line_item("How does Costco approach employee pay?", items)
+    assert not names_line_item("What did it say about its net incomes?", items)

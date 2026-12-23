@@ -15,7 +15,7 @@ from datetime import UTC, datetime
 import yaml
 
 from api import tracing
-from api.config import REPO_ROOT, generation, rerank, retrieval, router
+from api.config import REPO_ROOT, generation, rerank, retrieval, router, verification
 from api.generate import claude_cli
 from api.generate.generator import generate, generate_structured
 
@@ -30,7 +30,7 @@ class Context:
     def __init__(self, conn, pipeline: str):
         from api.index.embed import load_model
         from api.query.rerank import load_reranker
-        from api.query.retrieve import load_bm25
+        from api.query.retrieve import load_bm25, load_passages
 
         self.model, self.emb = load_model()
         self.rcfg, self.rrcfg = retrieval(), rerank()
@@ -50,9 +50,12 @@ class Context:
             ).fetchall()
             self.period_ends = conn.execute(PERIOD_ENDS_SQL).fetchall()
             self.statements = statement_chunks(conn.execute(TABLE_TITLES_SQL).fetchall())
+            self.passages = load_passages(conn, self.rcfg["sparse"])
+            synonyms = REPO_ROOT / verification()["concept_synonyms"]
+            line_items = yaml.safe_load(synonyms.read_text(encoding="utf-8"))
+            self.line_items = [p for phrases in line_items.values() for p in phrases]
         self.gate = None
         if generation().get("structured"):
-            from api.config import verification
             from api.verify.gate import Gate
 
             names = yaml.safe_load(TEMPLATES.read_text(encoding="utf-8"))["company_names"]
@@ -145,7 +148,14 @@ def answer_question(
         embed_question,
         rrf_fuse,
     )
-    from api.query.router import RouterParseError, allowed_chunks, filters, parse, render
+    from api.query.router import (
+        RouterParseError,
+        allowed_chunks,
+        filters,
+        names_line_item,
+        parse,
+        render,
+    )
     from eval.pipeline import budget_for, interleave, post_for_query, queries_for
 
     t0 = time.monotonic()
@@ -182,40 +192,56 @@ def answer_question(
                 "answered_at": datetime.now(UTC).isoformat(timespec="seconds")}  # fmt: skip
     allowed = allowed_chunks(ctx.chunk_meta, f) if f else None
     k, w, st = budget["k"], rc["weights"], rc["statements"]
+    figure = intent == "comparison" or names_line_item(question, ctx.line_items)
     # Commentary tables repeat a statement's line items and outrank it (F-150). Without
-    # a company and period the statements of every filing would compete.
+    # a company and period the statements of every filing would compete. A question that
+    # names no line item searches paragraphs instead (F-151).
     statements = (allowed & ctx.statements
-                  if f and f["tickers"] and f["periods"] and intent in ("lookup", "comparison")
+                  if f and f["tickers"] and f["periods"] and figure and intent != "synthesis"
                   else set())  # fmt: skip
+    # The router's own wording of a single question is closer to the filing's (F-151).
+    rewrite = next((q for q in (route or {}).get("sub_queries", [])
+                    if isinstance(q, str) and q.strip()), None)  # fmt: skip
+
+    def branches(q: str, within: set[str] | None) -> list[tuple[list[str], float]]:
+        vec = embed_question(ctx.model, ctx.emb, q)
+        dense = (dense_search(conn, vec, k, rc) if within is None
+                 else dense_filtered_top_k(conn, vec, k, within) if within else [])  # fmt: skip
+        out = [(dense, w["dense"]),
+               ([c for c, _ in ctx.index.search(q, k, within)], w["sparse"])]  # fmt: skip
+        if statements and within is not None:
+            out.append(([c for c, _ in ctx.index.search(q, st["k"], statements)], st["weight"]))
+        if not figure:
+            out.append((ctx.passages.search(q, k, within), w["sparse"]))
+        return out
+
     per_query = []
     for q in queries_for(question, route, budget):
         t_retrieve = time.monotonic()
         with tracing.span("retrieval") as rs:
             rs.content("query", q)
-            vec = embed_question(ctx.model, ctx.emb, q)
+            wordings = [q] if budget["sub_queries"] > 1 or not rewrite else [q, rewrite]
             fused, zero = [], False
-            if allowed is not None:
-                dense = dense_filtered_top_k(conn, vec, k, allowed) if allowed else []
-                sp = [c for c, _ in ctx.index.search(q, k, allowed)]
-                main = ([c for c, _ in ctx.index.search(q, st["k"], statements)]
-                        if statements else [])  # fmt: skip
-                fused = rrf_fuse([dense, sp, main], [w["dense"], w["sparse"], st["weight"]],
+            for within in [allowed, None] if allowed is not None else [None]:
+                found = [x for text in wordings for x in branches(text, within)]
+                fused = rrf_fuse([ids for ids, _ in found], [v for _, v in found],
                                  rc["rrf_k"])[:k]  # fmt: skip
-                zero = not fused
-            if not fused:  # unfiltered, or the filter returned nothing (filter_zero_recall)
-                dense = dense_search(conn, vec, k, rc)
-                sp = [c for c, _ in ctx.index.search(q, k)]
-                fused = rrf_fuse([dense, sp], [w["dense"], w["sparse"]], rc["rrf_k"])[:k]
+                if fused:
+                    break
+                zero = within is not None  # the filter returned nothing: search everything
             rs.set(k=k, filtered=allowed is not None, filter_zero_recall=zero, chunks=len(fused),
                    dense_search=rc.get("dense_search", "exact"))  # fmt: skip
         retrieve_seconds = time.monotonic() - t_retrieve
         with tracing.span("rerank") as rk:
             head = fused[: rr["depth"]]
             texts = texts_for(conn, head)
-            ranked, secs = rerank_one(ctx.reranker, q, [(c, texts[c]) for c in head])
+            wanted = q if figure else wordings[-1]
+            pairs = [(c, texts[c]) for c in head]
+            ranked, secs = rerank_one(ctx.reranker, wanted, pairs)
             post, fell = post_for_query(fused, ranked, secs, rr, budget["top_n"], rc["rrf_k"])
             rk.set(seconds=secs, fell_back=fell, kept=len(post))
-        per_query.append({"query": q, "filter_zero_recall": zero, "retrieved": fused,
+        per_query.append({"query": q, "wordings": wordings,
+                          "filter_zero_recall": zero, "retrieved": fused,
                           "retrieved_post_rerank": post, "rerank_seconds": secs,
                           "retrieve_seconds": retrieve_seconds,
                           "rerank_fell_back": fell})  # fmt: skip
