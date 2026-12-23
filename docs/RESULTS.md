@@ -814,6 +814,64 @@ no per-query price is available (F-134).
 | R-669 | aggregate natural_phrasing_gap, regression gate | `pending: hand-written natural-phrasing items (F-103)` | real | `eval/baselines/main_fast.json` | `e829152` |
 | R-670 | aggregate cost_per_query, regression gate | `pending: cost n/a (no per-query price)` | real | `eval/baselines/main_fast.json` | `e829152` |
 
+## Haiku 5.5 after the evidence and verifier fixes (2026-12-23)
+
+Same models, corpus and inputs as the Haiku 5.5 runs in the next section, at clean
+commit `8a13656` (`pipeline_sources_sha256` `aa508446...`). The changes and the reasons
+for them are in TRADEOFFS, 2026-12-23 (F-90, F-146 to F-150). No reranker call timed
+out in any of these runs. Temperature was not pinned (F-60); cost is N/A (F-134).
+
+### Full run `1d458c9319bb` (392 items)
+
+Correctness was judged on 322 of 322 eligible answers (199 xbrl_auto, 70 llm_seeded, 53
+handwritten). The last column is the earlier Haiku 5.5 full run.
+
+| Metric | xbrl_auto | llm_seeded | handwritten | aggregate | aggregate, `89e7ef633136` |
+|---|---|---|---|---|---|
+| Sufficiency@10 | 0.935 | 0.944 | 0.800 | 0.913 | 0.741 |
+| Faithfulness (pre) | 0.983 | 0.966 | 0.948 | 0.968 | 0.886 |
+| Claim retention | 0.983 | 0.966 | 0.948 | 0.968 | 0.886 |
+| Citation coverage | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+| Answer correctness | 0.976 | 0.980 | 0.955 | 0.973 | 0.900 |
+| False-answer rate | N/A | N/A | 0.000 | 0.000 | 0.033 |
+| Over-abstention rate | 0.005 | 0.028 | 0.117 | 0.030 | 0.274 |
+| XBRL contradiction rate | 0.000 | 0.000 | 0.000 | 0.000 | 0.002 |
+
+Outcome counts: 322 answerable answered, 10 abstained; 60 of 60 unanswerable abstained.
+A complete evidence set reached the generator on 314 of 332 answerable items (210
+before).
+
+**Read these with the numbers:**
+
+- **`golden_v1` is now tuning data.** Every change was found and chosen on it, so this
+  table shows the fixes working on known cases, not expected performance on new ones.
+- **The held-out result is the better estimate.** `3721d294c865` on `heldout_v1_1`: 1 of
+  48 answerable abstained (controls 6 and 7), 0 of 10 false answers, faithfulness
+  0.993, Sufficiency@10 0.854 (controls 0.833). It passes the rule written before the
+  run. Two of its items led to the F-148 fix, so they are not independent evidence. It
+  has no correctness score. A first attempt was stopped after about a minute to repair
+  a commit; its results were not read.
+- **The gain favours template questions.** `xbrl_auto` facts sit in the primary
+  statements that F-150 now ranks. Natural-phrasing Sufficiency@10 did not improve
+  (20/30, previously 21/30), so the natural-phrasing gap widened from 0.035 to 0.271.
+- **The generator reads about twice as much:** 10,611 input tokens per answered item
+  against 5,312.
+- Six answerable items answered before now abstain: `hw_adversarial_0001`,
+  `hw_adversarial_0005`, `hw_adversarial_0016`, `hw_natural_phrasing_0013`, `seed_0052`
+  and `seed_0082`.
+
+### Gate: fast run `092e517e0165` against the unchanged `main_fast.json`
+
+**19 pass, 0 fail, 2 pending.** `eval.compare` still exits 1 because a pending row fails
+the gate: `natural_phrasing_gap` (0.176; the baseline stores no gap) and
+`cost_per_query` (no per-query price). Over-abstention is 0.000, XBRL-auto
+Sufficiency@10 0.967, faithfulness (pre) 1.000 and correctness 0.969 on 51 of 51
+eligible answers. If the baseline gap were known, the 0.05 limit on widening could fail.
+
+An intermediate fast run at `b33d895`, `a48930bc6118`, had 18 pass, 1 fail (XBRL-auto
+Sufficiency@10, 0.833) and 2 pending. It led to F-149 and F-150. A full run started on
+that commit was stopped at about 210 items and discarded when F-149 was found.
+
 ## Haiku 5.5 frozen evaluation — local results
 
 The published full and fast results above are historical Haiku 4.5 small-tier

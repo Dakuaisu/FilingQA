@@ -14,12 +14,14 @@ Full specification in [`docs/PRD.md`](docs/PRD.md).
 2. **Chunk** by document structure, tables whole, every chunk headed with its
    company, form, period and section (`api/chunk/`).
 3. **Retrieve** with exact dense search plus BM25, fused by RRF
-   (`api/query/retrieve.py`, `api/query/bm25.py`).
+   (`api/query/retrieve.py`, `api/query/bm25.py`); for figure questions the filing's
+   primary statements join as a third ranking.
 4. **Route**: a small model classifies intent and extracts companies and periods;
    periods are resolved to fiscal years in code, not by the model
    (`api/query/router.py`).
-5. **Rerank** with a cross-encoder, a score floor and a timeout that falls back
-   to the fused order (`api/query/rerank.py`).
+5. **Rerank** with a cross-encoder whose order is fused with the retrieval order, a
+   score floor and a timeout that falls back to the retrieval order
+   (`api/query/rerank.py`, `eval/pipeline.py`).
 6. **Generate** schema-enforced claims, each with citations and a figure object
    (`api/generate/claims.py`).
 7. **Verify** numeric grounding against the cited chunk
@@ -80,42 +82,26 @@ Generation temperature was not pinned (F-60). No per-query price is available (F
 | Over-abstention rate | 0.260 | 0.083 | 0.300 | 0.229 | R-555, R-567, R-579, R-591 |
 | XBRL contradiction rate | 0.013 | 0.000 | 0.000 | 0.008 | R-553, R-565, R-577, R-589 |
 
-### Haiku 5.5 — local results
+### Haiku 5.5 — current results
 
-Full `golden_v1` run `89e7ef633136` (392 items) and fast-subset run
-`4a3c87067afa` (60 items) are complete and judged. Served generation models:
-`claude-haiku-5-5` and `claude-sonnet-5-5`; only the small tier changed. The
-per-source tables and the gate comparison are in
-[RESULTS](docs/RESULTS.md#haiku-55-frozen-evaluation--local-results).
+Full `golden_v1` run `1d458c9319bb` (392 items, clean commit `8a13656`). Served
+generation models: `claude-haiku-5-5` and `claude-sonnet-5-5`. Per-source tables and
+caveats are in [RESULTS](docs/RESULTS.md#haiku-55-after-the-evidence-and-verifier-fixes-2026-12-23).
 
-- **Not a controlled comparison with Haiku 4.5.** Both 5.5 runs used one
-  evaluator (identical pipeline source hash) with verifier and provenance
-  changes made after the 4.5 runs, so the evaluator changed as well as the
-  model. Those changes were uncommitted when the runs started (the run metadata
-  records commit `2f6b113` and `pipeline_dirty: true`) and were committed
-  afterwards as `623ef4c..faebfac`, whose pipeline source hash is the same.
-- **Full run, aggregate:** answer correctness 0.900 over 241 judged answers,
-  Sufficiency@10 0.741, faithfulness (pre) 0.886, over-abstention 0.274.
-- **False answers appeared.** 2 of 60 unanswerable questions were answered
-  (false-answer rate 0.033); the Haiku 4.5 run answered none.
-- **The fast gate still fails:** 15 pass, 4 fail, 2 pending against the
-  unchanged `eval/baselines/main_fast.json`. The failures are aggregate and
-  handwritten over-abstention (0.235 and 0.222, maximum 0.15), XBRL-auto
-  Sufficiency@10 (0.767, minimum 0.90) and the aggregate faithfulness delta
-  (0.903 against 0.923, limit -0.02).
-- **Both false answers were investment-advice questions, and the router now
-  declines them** (F-145, commit `7725387`). All five advice items decline end to
-  end in `7dd1cae096b9`. The full-run numbers above predate that change.
-- **Fast run after the router change, `a93b7ff8111d`:** 16 pass, 3 fail, 2
-  pending. Aggregate over-abstention is 0.255 and answer correctness 0.963. Eight
-  of the ten verdict changes from `4a3c87067afa` happened on identical generator
-  input, so small differences between fast runs are not evidence of a change.
-- Reranking fell back to fused order on 90/392 full-run items and 6/60 fast-run
-  items (4/60 in `a93b7ff8111d`), so all three results are hardware-dependent.
-- Generation temperature was not pinned (F-60) and cost is N/A (F-134).
-
-The earlier run `ef31dd964d32` stopped at 58 of 392 items on older code. Its
-files are local only, not committed, and contribute to no result above.
+- **Full run, aggregate:** answer correctness 0.973 over 322 judged answers,
+  Sufficiency@10 0.913, faithfulness (pre) 0.968, over-abstention 0.030, and none of 60
+  unanswerable questions answered. The previous Haiku 5.5 run, `89e7ef633136`, had
+  0.900, 0.741, 0.886, 0.274 and two false answers.
+- **`golden_v1` was used to find the fixes, so treat those as in-sample.** On the
+  held-out set (`3721d294c865`, 58 questions) 1 of 48 answerable questions abstained,
+  against 6 and 7 in the control runs, with no false answers.
+- **Fast gate, `092e517e0165`: 19 pass, 0 fail, 2 pending.** Pending rows still fail
+  the gate: cost has no per-query price, and the baseline has no natural-phrasing gap.
+- **Natural phrasing did not improve in retrieval:** 20 of 30 such questions have their
+  evidence in the top 10, against 94% of generated ones.
+- The generator reads about twice as many input tokens as before.
+- Not a controlled comparison with Haiku 4.5: the pipeline changed as well as the model.
+  Generation temperature was not pinned (F-60) and cost is N/A (F-134).
 
 ## Reproduce
 
