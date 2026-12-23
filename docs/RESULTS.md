@@ -814,6 +814,45 @@ no per-query price is available (F-134).
 | R-669 | aggregate natural_phrasing_gap, regression gate | `pending: hand-written natural-phrasing items (F-103)` | real | `eval/baselines/main_fast.json` | `e829152` |
 | R-670 | aggregate cost_per_query, regression gate | `pending: cost n/a (no per-query price)` | real | `eval/baselines/main_fast.json` | `e829152` |
 
+## Haiku 5.5 with paragraph search, and the first passing gate (2026-12-23)
+
+Clean commit `1284271`. Adds F-151 (paragraph search for descriptive questions) and
+list-price cost (F-134) to the system in the next section. **No full `golden_v1` run
+exists for this version yet**, so the full-run numbers below describe the previous one.
+
+**The machine was overloaded during all three runs** (about 25 GB of swap in use). The
+reranker timed out on 47 of 51 held-out items, and on 31 and 47 of the 60-item runs, and
+fell back to the retrieval order. The results are hardware-dependent and mostly measure
+the fallback path, not reranking.
+
+- **Held-out check, `dffade66eb9f`:** 2 of 48 answerable abstained and 0 of 10 false
+  answers. It meets the rule written beforehand (at most 3, and none), so the change
+  stays. `3721d294c865`, without the change and without timeouts, had 1 abstention.
+  Faithfulness is 0.961 and Sufficiency@10 0.875.
+- **Gate: 21 pass, 0 fail, 0 pending.** `700a568f4cc8` is compared with the new baseline
+  `eval/baselines/main_fast_haiku55.json`, a copy of the judged report of
+  `b07fe866c286`. Both runs, their order and their roles were fixed beforehand.
+
+| Aggregate, 60 items | Baseline `b07fe866c286` | Gated `700a568f4cc8` |
+|---|---|---|
+| Sufficiency@10 | 0.961 | 0.961 |
+| Faithfulness (pre) | 0.952 | 0.969 |
+| Answer correctness (judged) | 0.980 (50) | 0.996 (50) |
+| False-answer rate | 0.000 | 0.000 |
+| Over-abstention rate | 0.020 | 0.020 |
+| Cost per query (estimate) | $0.0095 | $0.0087 |
+| Natural-phrasing gap | 0.176 | 0.176 |
+| Rerank fallbacks | 31/60 | 47/60 |
+
+- **The baseline is the same system**, so the five comparison rows show repeatability.
+  They will catch a later regression; they do not show an improvement.
+- Against the Haiku 4.5 baseline `main_fast.json`, which is unchanged, the same run still
+  has 2 pending rows: that file stores neither a phrasing gap nor a cost.
+- The cost limit is now 20% of the baseline. It was read as $0.20 per question, about
+  twenty times the actual cost, so it could not fail. This was changed after the run; it
+  passes either way.
+- The phrasing gap rests on 5 natural-phrasing questions.
+
 ## Haiku 5.5 after the evidence and verifier fixes (2026-12-23)
 
 Same models, corpus and inputs as the Haiku 5.5 runs in the next section, at clean

@@ -95,20 +95,22 @@ caveats are in [RESULTS](docs/RESULTS.md#haiku-55-after-the-evidence-and-verifie
 - **`golden_v1` was used to find the fixes, so treat those as in-sample.** On the
   held-out set (`3721d294c865`, 58 questions) 1 of 48 answerable questions abstained,
   against 6 and 7 in the control runs, with no false answers.
-- **Fast gate, `092e517e0165`: 19 pass, 0 fail, 2 pending.** Pending rows still fail
-  the gate: cost has no per-query price, and the baseline has no natural-phrasing gap.
+- **The fast gate passes:** `700a568f4cc8`, 21 of 21 rows, on the later commit
+  `1284271`. See [where the gate stands](#where-the-gate-stands).
 - **Natural phrasing did not improve in retrieval:** 20 of 30 such questions have their
-  evidence in the top 10, against 94% of generated ones.
+  evidence in the top 10, against 94% of generated ones. Paragraph search (F-151) raises
+  that to 23 of 30 in a retrieval replay; no full run has measured it.
 - The generator reads about twice as many input tokens as before.
 - Not a controlled comparison with Haiku 4.5: the pipeline changed as well as the model.
-  Generation temperature was not pinned (F-60) and cost is N/A (F-134).
+  Generation temperature was not pinned (F-60). Cost is about $0.009 per question,
+  estimated from API list prices, not billed (F-134).
 
 ## Reproduce
 
 - To inspect the published numbers without running models, use the linked reports above.
 - To run the full frozen evaluation, first verify the corpus with `python -m scripts.verify_freeze` (`--snapshot` for a restored, verified snapshot), then run `python -m scripts.eval_run --run --dataset eval/datasets/golden_v1.jsonl`. This creates a new run; it does not reproduce the published run byte for byte.
 - `make eval` instead verifies the corpus and runs the default candidate datasets.
-- `make eval-fast` runs the committed 60-item frozen subset and then `make eval-gate`, which compares against the matching `eval/baselines/main_fast.json` and fails on failed or pending metrics. The published full run is not that baseline.
+- `make eval-fast` runs the committed 60-item frozen subset and then `make eval-gate`, which compares against the matching `eval/baselines/main_fast_haiku55.json` and fails on failed or pending metrics. The published full run is not that baseline.
 
 ### Haiku 5.5 run procedure
 
@@ -159,13 +161,21 @@ fast IDs come from their own runner start lines, not from existing artifacts.
 
 ## Status
 
-**Latest frozen result: `13fc0fa4eb72`.** It ran on the rebuilt corpus, not a verified equivalent of the original snapshot. Reranking timed out and fell back to fused order on **142/392 items** ([RESULTS](docs/RESULTS.md#golden-v1-final-run-13fc0fa4eb72-real), R-583; [dataset manifest](eval/datasets/golden_v1_manifest.json)), making the result hardware-dependent. The earlier [35b3efbbfd5d](eval/runs/35b3efbbfd5d.json) remains the before run.
+**Haiku 4.5 frozen result: `13fc0fa4eb72`.** It ran on the rebuilt corpus, not a verified equivalent of the original snapshot. Reranking timed out and fell back to fused order on **142/392 items** ([RESULTS](docs/RESULTS.md#golden-v1-final-run-13fc0fa4eb72-real), R-583; [dataset manifest](eval/datasets/golden_v1_manifest.json)), making the result hardware-dependent. The earlier [35b3efbbfd5d](eval/runs/35b3efbbfd5d.json) remains the before run.
 
 Natural-phrasing abstentions fell from **19/30 to 9/30**, and aggregate over-abstention from **0.256 to 0.229** ([before](eval/runs/35b3efbbfd5d.json), [fresh run](eval/runs/13fc0fa4eb72.json)). These are different runs, not the saved-answer replay described above; the change is not a controlled causal estimate.
 
 ### Where the gate stands
 
-- **The gate still fails.** The first 60-item frozen fast baseline, [`e3e380984bad`](eval/baselines/main_fast.json), has SHA-256 `2037f5967f8e4448257740b3863dc1bfe829f86cda46c065c6cc618f2f92731f`. Comparing it to itself yields **16 pass, 3 fail, 2 pending** ([RESULTS](docs/RESULTS.md#first-frozen-fast-baseline-e3e380984bad)). The failures are aggregate over-abstention `0.21568627450980393` and handwritten over-abstention `0.4444444444444444` (both maximum `0.15`), and XBRL-auto Sufficiency@10 `0.8` (minimum `0.9`). Natural-phrasing gap (formula unresolved, F-20) and cost (no per-query price, F-134) are pending. This local comparison does not establish a CI pass or supply a hosted corpus snapshot (F-135).
+- **The gate passes: 21 of 21 rows.** Fast run `700a568f4cc8` against the Haiku 5.5
+  baseline [`b07fe866c286`](eval/baselines/main_fast_haiku55.json). The baseline is a run
+  of the same system, so the comparison rows show repeatability, not improvement. The
+  reranker timed out on 47 of the 60 items because the machine was overloaded
+  ([RESULTS](docs/RESULTS.md#haiku-55-with-paragraph-search-and-the-first-passing-gate-2026-12-23)).
+  This is a local result, not a CI pass.
+- The Haiku 4.5 baseline [`e3e380984bad`](eval/baselines/main_fast.json) is kept for
+  history. Compared with itself it has 16 pass, 3 fail and 2 pending
+  ([RESULTS](docs/RESULTS.md#first-frozen-fast-baseline-e3e380984bad)).
 - Candidate worksheet review is complete. The frozen `golden_v1` dataset has
   **392 items** (`eval/datasets/golden_v1_manifest.json`). The `handwritten`
   slice contains model-drafted items, so the freeze does not resolve the
