@@ -3806,3 +3806,44 @@ slice loses one.
 **Check before keeping them:** one held-out run on the commit that adds this entry must
 have over-abstention no higher than 6/48 (the best control above) and 0/10 false
 answers. No reroll.
+
+## 2026-12-23 — Descriptive questions, list-price cost, default model and gate baseline
+
+- Decided by: owner delegated ("fix whatever needs to be worked on do your recc things")
+- Findings: F-134, F-151
+
+1. **Descriptive questions (F-151).** Natural-phrasing Sufficiency@10 stayed at 20/30
+   after F-150. Two causes: the statement branch also fired on questions about pay or
+   policy, and a prose chunk packs several topics, which hides the paragraph that answers.
+   Now a question that names a line item (`api/verify/concept_synonyms.yaml`) uses the
+   statement branch, and any other adds a BM25 branch over paragraphs that returns their
+   chunks. Single questions also search the router's own wording, which PRD 7.1's
+   `sub_queries` already carried but lookups ignored, and descriptive ones are reranked
+   with it. Comparisons are unchanged.
+   Replay through the served code with the routes of `1d458c9319bb` and `3721d294c865`:
+
+   | Set | Sufficiency@10 | Evidence reaches the generator |
+   |---|---|---|
+   | golden | 303 to 312 of 332 | 314 to 320 of 332 |
+   | golden, natural phrasing | 20 to 23 of 30 | 23 to 25 of 30 |
+   | heldout_v1_1 | 41 to 41 of 48 | 44 to 44 of 48 |
+
+   *Alternatives:* paragraph BM25 for every question (xbrl_auto Sufficiency@10 187 to
+   178 of 200); the rewrite alone (natural phrasing stays at 20/30); smaller chunks, the
+   more thorough fix, which needs a re-embed, a new freeze and new gold evidence ids.
+   The held-out set shows no gain, only no loss.
+2. **Cost (F-134).** Eval reports now price recorded tokens at API list prices on every
+   backend. On `claude_cli` that is an estimate, not a bill, and the report says so
+   (`cost_basis`). The support judge is priced as the requested model. This replaces "cost
+   n/a" in eval reports only; a served answer still shows no price.
+3. **Default small tier: Haiku 5.5.** All current results use it. Haiku 4.5 has not been
+   run with the changes since 2026-11-28.
+4. **Gate baseline.** `eval/baselines/main_fast.json` (Haiku 4.5, `e3e380984bad`) is kept
+   unchanged. The gate compares with a new file, `eval/baselines/main_fast_haiku55.json`,
+   so a regression is measured against the current system, and both pending rows can be
+   evaluated. Two fast runs are made on one commit: the first becomes the baseline
+   whatever its result, the second is the run that is gated.
+
+**Check before keeping 1, written before any end-to-end run:** one held-out run on the
+commit that adds this entry must have over-abstention no higher than 3/48 (the worst
+treatment run on 2026-12-23) and 0/10 false answers. No reroll.
