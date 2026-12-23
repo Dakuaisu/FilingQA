@@ -59,3 +59,11 @@ def test_support_judge_counts_towards_the_cost_of_answering():
     assert cost_per_query([r], PRICES, False) == "pending: no price for unpriced-judge"
     check["model_served"] = None
     assert cost_per_query([r], PRICES, False) == "pending: model served was not recorded"
+
+
+def test_the_judge_is_priced_as_requested_when_no_served_model_is_recorded():
+    r = item()
+    check = {"model_served": None, "model_requested": "haiku", "input_tokens": 100,
+             "output_tokens": 10}  # fmt: skip
+    r["claims_pre"] = [{"checks": {"prose_by_chunk": [check]}}]
+    assert cost_per_query([r], PRICES, False) == pytest.approx(2400e-6)

@@ -9,11 +9,11 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import asdict
 
-from api.generate.generator import DEV_BACKENDS, UNPRICED_BACKENDS
+from api.generate.generator import DEV_BACKENDS
 from api.verify.verdict import prose_number_rejected
 from eval.golden_policy import complete_golden_report
 from eval.metrics.abstention import rates, two_by_two
-from eval.metrics.cost import cost_per_query, tokens
+from eval.metrics.cost import COST_BASIS, cost_per_query, tokens
 from eval.metrics.generation import NA, generation_metrics
 from eval.metrics.natural_phrasing import natural_phrasing_gap
 from eval.metrics.numeric import aggregate, score_item
@@ -136,9 +136,7 @@ def _prices() -> dict:
     return PRICING["models"]
 
 
-def _slice(
-    items: dict, results: list[dict], k: int, nli_threshold=None, unpriced=False, prose_check=None
-) -> dict:
+def _slice(items: dict, results: list[dict], k: int, nli_threshold=None, prose_check=None) -> dict:
     ret = {"sufficiency": [], "recall": [], "precision": [], "mrr": [], "ndcg": [],
            "sufficiency_post_rerank": []}  # fmt: skip
     scores, abst = [], []
@@ -172,7 +170,7 @@ def _slice(
         "declined_unsupported": sum(r.get("abstain_reason") == "unsupported" for r in results),
         "pending_nli": sum(r.get("verdict") == "PENDING_NLI" for r in results),
         "tokens": tokens(results),
-        "cost_per_query": cost_per_query(results, _prices(), unpriced),
+        "cost_per_query": cost_per_query(results, _prices(), unpriced_backend=False),
         "rerank_fell_back": sum(bool(r.get("rerank_fell_back")) for r in results),
         "numeric": aggregate(scores),
         "abstention": _abstention(abst),
@@ -190,7 +188,6 @@ def build_report(items: dict, results: list[dict], meta: dict, k: int, nli_thres
         if source == "aggregate":
             raise ValueError("'aggregate' is reserved for the overall report column")
         by_source.setdefault(source, []).append(r)
-    unpriced = meta["backend"] in UNPRICED_BACKENDS
     prose_check = (meta.get("verification") or {}).get("prose_check")
     handwritten: dict[str, list[dict]] = {}
     for result in by_source["handwritten"]:
@@ -199,6 +196,7 @@ def build_report(items: dict, results: list[dict], meta: dict, k: int, nli_thres
     report = {
         **meta,
         "k": k,
+        "cost_basis": COST_BASIS,
         "served_models": dict(Counter(r["model_served"] for r in results)),
         "anomalies": anomalies(results),
         "retrieval_latency_s": stage_latency(results),
@@ -206,7 +204,7 @@ def build_report(items: dict, results: list[dict], meta: dict, k: int, nli_thres
         "verdict_by_correctness": verdict_by_correctness(items, results),
         "natural_phrasing_gap": natural_phrasing_gap(items, results),
         "handwritten_question_types": {
-            kind: _slice(items, rs, k, nli_threshold, unpriced, prose_check)
+            kind: _slice(items, rs, k, nli_threshold, prose_check)
             for kind, rs in sorted(handwritten.items())
         },
         "xbrl": xbrl_summary(results),
@@ -218,10 +216,10 @@ def build_report(items: dict, results: list[dict], meta: dict, k: int, nli_thres
         "hardware_dependent": any(r.get("rerank_fell_back") for r in results),
         "columns": {
             **{
-                s: _slice(items, rs, k, nli_threshold, unpriced, prose_check) if rs else None
+                s: _slice(items, rs, k, nli_threshold, prose_check) if rs else None
                 for s, rs in by_source.items()
             },
-            "aggregate": _slice(items, results, k, nli_threshold, unpriced, prose_check),
+            "aggregate": _slice(items, results, k, nli_threshold, prose_check),
         },
     }
     report["development_run"] = (

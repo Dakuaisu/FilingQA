@@ -3,9 +3,11 @@
 Per item: every model call made to answer it (router, generator and prose support
 judge; the separate answer-correctness judge is eval-only and excluded), each call's
 input, output, cache-read and cache-creation tokens priced from eval/pricing.yaml.
-cost_per_query is the mean over items. An unpriced backend has no per-query price;
-a model without a price, or a call whose tokens were
-not recorded, makes the cost pending, never a guess.
+cost_per_query is the mean over items. Eval reports price every backend at list
+prices, so on a backend with no per-query bill it is an estimate, not a charge
+(`COST_BASIS`). A served answer on such a backend shows no price (`unpriced_backend`).
+A model without a price, or a call whose tokens were not recorded, makes the cost
+pending, never a guess.
 """
 
 from __future__ import annotations
@@ -13,6 +15,7 @@ from __future__ import annotations
 KINDS = (("input_tokens", "input"), ("output_tokens", "output"),
          ("cache_read_tokens", "cache_read"), ("cache_creation_tokens", "cache_write"))  # fmt: skip
 UNPRICED_NA = "cost n/a (no per-query price)"
+COST_BASIS = "API list prices (eval/pricing.yaml) on recorded tokens; not a bill"
 
 
 def calls(r: dict) -> list[tuple[str | None, dict | None]]:
@@ -30,7 +33,9 @@ def calls(r: dict) -> list[tuple[str | None, dict | None]]:
             usage = {k: decision.get(k) for k, _ in KINDS}
             if any(usage[k] is None for k in ("input_tokens", "output_tokens")):
                 usage = None
-            model = decision.get("model_served")
+            # The judge client does not attest a served model; price what was requested.
+            model = decision.get("model_served") or decision.get("model_requested")
+            model = model and model.rpartition("/")[2]  # requested ids carry the provider
             out.append((model, usage))
     return out
 

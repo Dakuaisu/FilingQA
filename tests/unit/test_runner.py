@@ -61,18 +61,23 @@ def test_every_report_is_stamped_and_dev_runs_carry_the_banner():
     assert "excluded unit_scale_unknown" in dev and "served models" in dev
 
 
-def test_golden_cli_report_preserves_backend_model_and_unpriced_cost():
+def test_golden_cli_report_preserves_backend_and_model_and_prices_at_list():
     from eval.golden_policy import GOLDEN_V1_SHA256
-    from eval.metrics.cost import UNPRICED_NA
+    from eval.metrics.cost import COST_BASIS
 
     m = {**meta("claude_cli"), "datasets": {"/fixture/golden_v1.jsonl": GOLDEN_V1_SHA256},
          "subset": {"items": len(RESULTS), "sha256": "synthetic"}}  # fmt: skip
-    report = build_report(ITEMS, RESULTS, m, 10)
+    million = {"input_tokens": 1_000_000, "output_tokens": 0}
+    report = build_report(ITEMS, [{**r, "usage": million} for r in RESULTS], m, 10)
     assert report["backend"] == "claude_cli"
     assert report["model_requested"] == "m"
     assert report["served_models"] == {"claude-haiku-4-5-20251001": 3}
     assert report["development_run"] is False
-    assert report["columns"]["aggregate"]["cost_per_query"] == UNPRICED_NA
+    # $1 per million input tokens for claude-haiku-4-5-20251001: an estimate, not a bill.
+    assert report["columns"]["aggregate"]["cost_per_query"] == 1.0
+    assert report["cost_basis"] == COST_BASIS
+    unknown = build_report(ITEMS, RESULTS, m, 10)["columns"]["aggregate"]["cost_per_query"]
+    assert unknown == "pending: call tokens not recorded"
     candidate = build_report(ITEMS, RESULTS, {**m, "datasets": {"candidate.jsonl": "x"}}, 10)
     assert candidate["development_run"] is True
 
