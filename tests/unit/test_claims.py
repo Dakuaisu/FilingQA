@@ -84,8 +84,9 @@ def test_f146_a_truncated_citation_is_completed_only_when_one_given_chunk_matche
 
     assert cites("0-25-1:83.0") == ["0-25-1:83.0:83.0"]
     assert cites("0-25-1:83.0", "0-25-1:83.0:83.0") == ["0-25-1:83.0:83.0"]
-    # ambiguous, unknown, a prefix of a start, an accession alone, and a wrong end offset
-    for bad in ("0-25-1:90.0", "0-25-1:84.0", "0-25-1:8", "0-25-2", "0-25-1:83.0:84.0"):
+    assert cites("0-25-1:83.0:84.0") == ["0-25-1:83.0:83.0"]  # a miscopied end offset
+    # ambiguous (twice), unknown, a prefix of a start, and an accession alone
+    for bad in ("0-25-1:90.0", "0-25-1:90.0:91.0", "0-25-1:84.0", "0-25-1:8", "0-25-2"):
         assert cites(bad) == [bad]
 
 

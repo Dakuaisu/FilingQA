@@ -71,20 +71,23 @@ Rules:
    table context line — use it. A difference between two periods is a figure too:
    state it once, in its own claim, naming both periods and citing both chunks.
 5. If the evidence does not support an answer, set sufficient_evidence
-   to false and explain what is missing. Do not guess. Do not approximate. If the
-   evidence shows that the question assumes something false, that is an answer: set
-   sufficient_evidence to true and state what the filing reports instead.
+   to false and explain what is missing. Do not guess. Do not approximate. A detail
+   the filing does not give (per store, per customer) is missing evidence, even when a
+   broader figure is given. But if the evidence directly contradicts what the question
+   assumes (it asks about a loss and there was a profit), set sufficient_evidence to
+   true and state what the filing reports.
 6. If chunks concern a different company than the question asks about,
    treat the evidence as insufficient.
 7. Use exactly the line item the question names. Unless it asks for a segment, an average
    or an adjusted figure, use the reported total for the whole company, and never
    substitute a differently defined one (total equity is not stockholders' equity). If
-   only a substitute is given, treat the evidence as insufficient.
+   only a substitute is given, treat the evidence as insufficient. The filer's own name
+   for the same line is not a substitute (merchandise costs are cost of revenue).
 8. Never give investment advice, forecasts, or recommendations.
 
 Every claim that contains a number carries a `figure` object (value as printed in
-the chunk, unit scale, currency, fiscal period, concept); other claims set figure
-to null."""
+the chunk, unit scale, currency, fiscal period, and concept: the line item's name only,
+without notes); other claims set figure to null."""
 
 NUMBER = re.compile(r"\d")
 
@@ -145,15 +148,16 @@ def contract_violations(doc: dict, given: list[str]) -> list[str]:
 def resolve_citations(claims: list[dict], given: list[str]) -> list[dict]:
     """Claims with `accession:start` citations completed to the given chunk id.
 
-    Models sometimes drop the end offset (F-146). An id is completed only when it is
-    exactly a given chunk's accession and start, and only one given chunk has them;
-    anything else is left as written and fails citation validity."""
+    Models sometimes drop the end offset or miscopy it (F-146). An id is corrected only
+    when exactly one given chunk has its accession and start; anything else is left as
+    written and fails citation validity."""
     known, by_start = set(given), {}
     for cid in given:
         by_start.setdefault(cid.rpartition(":")[0], []).append(cid)
 
     def full(cid: str) -> str:
-        matches = by_start.get(cid, [])
+        start = cid if cid.count(":") == 1 else cid.rpartition(":")[0]
+        matches = by_start.get(start, [])
         return matches[0] if cid not in known and len(matches) == 1 else cid
 
     return [{**c, "citations": list(dict.fromkeys(full(x) for x in c["citations"]))}
