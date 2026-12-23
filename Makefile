@@ -14,7 +14,7 @@ help:
 	@echo "test      pytest, excluding network-marked tests"
 	@echo "eval      verify the freeze, run the eval over the candidates, print the report"
 	@echo "eval-fast the 60-item fast subset on the same pipeline, then eval-gate"
-	@echo "eval-gate eval/compare.py: build/eval_fast.json vs thresholds and main_fast baseline"
+	@echo "eval-gate eval/compare.py: build/eval_fast.json vs thresholds and main_fast_haiku55 baseline"
 	@echo "serve     the HTTP API (PRD 9) on localhost:8000; docs at /docs"
 	@echo "web-dev   the frontend (PRD 10) on localhost:3000 against API_BASE (default :8000)"
 	@echo "web-build production build of the frontend"
@@ -65,7 +65,7 @@ eval-fast:
 	$(MAKE) eval-gate
 
 eval-gate:
-	python -m eval.compare --report build/eval_fast.json --baseline eval/baselines/main_fast.json \
+	python -m eval.compare --report build/eval_fast.json --baseline eval/baselines/main_fast_haiku55.json \
 		--thresholds eval/thresholds.yaml --md build/eval_gate.md
 
 # CI restores the frozen corpus from the snapshot archive (scripts/corpus_snapshot.py),

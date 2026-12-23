@@ -118,3 +118,16 @@ def test_without_a_gated_run_every_row_is_pending_for_that_reason():
     assert next(r for r in t if r["metric"] == "faithfulness_pre")["why"] == (
         "pending: no eligible evaluation run"
     )
+
+
+def test_cost_tolerance_is_a_fraction_of_the_baseline():
+    def costing(usd):
+        r = report()
+        r["columns"]["aggregate"]["cost_per_query"] = usd
+        return r
+
+    base = costing(0.010)
+    assert status(rows(costing(0.0119), TH, base), "cost_per_query", "aggregate") == "pass"
+    table = rows(costing(0.0121), TH, base)
+    assert status(table, "cost_per_query", "aggregate") == "fail"
+    assert next(r["rule"] for r in table if r["metric"] == "cost_per_query") == "delta +20%"

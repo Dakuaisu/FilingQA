@@ -27,7 +27,7 @@ from eval.golden_policy import complete_golden_report, eligible_report
 RUNS = REPO_ROOT / "eval" / "runs"
 DASHBOARD = REPO_ROOT / "eval" / "dashboard.yaml"
 THRESHOLDS = REPO_ROOT / "eval" / "thresholds.yaml"
-BASELINE = REPO_ROOT / "eval" / "baselines" / "main_fast.json"
+BASELINE = REPO_ROOT / "eval" / "baselines" / "main_fast_haiku55.json"
 BANNER = "development run: not an eligible frozen evaluation"
 F110 = "inflated by lexical overlap with the source chunk (F-110)"
 SOURCES = ("xbrl_auto", "llm_seeded", "handwritten", "aggregate")

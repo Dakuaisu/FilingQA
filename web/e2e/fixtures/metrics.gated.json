@@ -24,7 +24,7 @@
       {"metric":"sufficiency_at_10","scope":"aggregate","rule":"delta -0.03","threshold":-0.03,"value":0.8431372549019608,"baseline":0.8431372549019608,"status":"pass","why":null},
       {"metric":"answer_correctness","scope":"aggregate","rule":"delta -0.03","threshold":-0.03,"value":0.915,"baseline":0.915,"status":"pass","why":null},
       {"metric":"natural_phrasing_gap","scope":"aggregate","rule":"delta +0.05","threshold":0.05,"value":0.05714285714285705,"baseline":null,"status":"pending","why":"pending: natural-phrasing gap unavailable; rebuild report; report: natural n=5, generated n=42; baseline: cohort sizes unavailable"},
-      {"metric":"cost_per_query","scope":"aggregate","rule":"delta +0.2","threshold":0.2,"value":null,"baseline":null,"status":"pending","why":"pending: cost n/a (no per-query price)"}
+      {"metric":"cost_per_query","scope":"aggregate","rule":"delta +20%","threshold":0.2,"value":null,"baseline":null,"status":"pending","why":"pending: cost n/a (no per-query price)"}
     ]
   },
   "retrieval_runs": [{

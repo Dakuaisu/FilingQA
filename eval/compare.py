@@ -1,7 +1,8 @@
 """The CI gate (PRD 11.5): a report against eval/thresholds.yaml and a baseline.
 
 python -m eval.compare --report build/eval_fast.json \
-    --baseline eval/baselines/main_fast.json [--thresholds eval/thresholds.yaml] [--md out.md]
+    --baseline eval/baselines/main_fast_haiku55.json \
+    [--thresholds eval/thresholds.yaml] [--md out.md]
 
 `eval/thresholds.yaml` is the only source of threshold numbers (F-07); this file
 reads it as it is. Rows (TRADEOFFS, CI gate): `absolute_minimums` and `maximums`
@@ -52,6 +53,9 @@ METRICS = {
 
 NO_RUN = "pending: no eligible evaluation run"
 NO_BASELINE = "pending: no baseline report"
+# Tolerances read as a fraction of the baseline. In dollars, +0.20 would allow a query
+# costing under $0.01 to become twenty times dearer (H-27, F-134).
+RELATIVE_TOLERANCE = {"cost_per_query"}
 CORPUS_IDENTITY = ("bm25_index_key", "parser_version", "chunker_version", "k")
 COMPARISON_NOTES = ("backend", "model_requested", "hardware_dependent")
 
@@ -136,8 +140,11 @@ def rows(report: dict | None, thresholds: dict, baseline: dict | None) -> list[d
         v, why = value(report, "aggregate", metric, NO_RUN)
         b, bwhy = value(baseline, "aggregate", metric)
         why = incompatible or why or bwhy
-        ok = why is None and ((v - b) >= tol if tol < 0 else (v - b) <= tol)
-        row = _row(metric, "aggregate", f"delta {tol:+}", tol, v, why, ok, b)
+        relative = metric in RELATIVE_TOLERANCE
+        limit = tol * b if relative and b is not None else tol
+        ok = why is None and ((v - b) >= limit if tol < 0 else (v - b) <= limit)
+        rule = f"delta {tol:+.0%}" if relative else f"delta {tol:+}"
+        row = _row(metric, "aggregate", rule, tol, v, why, ok, b)
         details = list(notes)
         if metric == "natural_phrasing_gap" and report is not None:
             details.append(f"report: {_cohort_sizes(report)}; baseline: {_cohort_sizes(baseline)}")
