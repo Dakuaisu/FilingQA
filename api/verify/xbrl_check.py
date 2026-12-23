@@ -45,7 +45,10 @@ NEUTRAL_NOTE = re.compile(
     r"total corporation|total company|cash flow statement|from cash flow statement|"
     r"in millions|in millions usd")  # fmt: skip
 NOTE = re.compile(r"\(([^()]*)\)\s*$")
-EDGE = re.compile(r"^(?:period-end|consolidated|reported) | (?:ending balance|at end of period)$")
+EDGE = re.compile(
+    r"^(?:period-end|consolidated|reported) |"
+    r" (?:ending balance|at end of period|selected balance sheet data)$"
+)
 
 
 def concept_tags(concept: str | None, phrases: dict[str, list[str]]) -> list[str]:
@@ -54,6 +57,7 @@ def concept_tags(concept: str | None, phrases: dict[str, list[str]]) -> list[str
     name = norm(concept or "")
     if name in phrases:
         return phrases[name]
+    name = EDGE.sub("", name).strip()
     note = NOTE.search(name)
     if note:
         inner = note[1].strip()

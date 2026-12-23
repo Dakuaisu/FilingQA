@@ -164,6 +164,7 @@ def test_f152_line_items_with_neutral_notes_are_checked_and_others_are_not():
     for concept, tag in {
         "Total assets (period-end)": ["A"],
         "Total Assets": ["A"],
+        "Total assets (period-end), selected balance sheet data": ["A"],
         "Net interest income (reported)": ["N"],
         "Net interest income (Total Corporation)": ["N"],
         "Total shareholders' investment (total stockholders' equity)": ["E"],

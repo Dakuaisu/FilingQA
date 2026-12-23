@@ -126,6 +126,13 @@ def test_f148_a_count_beside_a_column_with_its_own_scale():
     assert one("Rent was $321 in 2026.", dollars, {"t": head + rows})["unit_ok"] is False
 
 
+def test_percentage_points_are_the_difference_of_two_grounded_percentages():
+    chunk = {"p": "The vendor represented 47% in 2024 and 48% in 2023."}
+    text = "The vendor's share fell from 48% in 2023 to 47% in 2024, a {} percentage point drop."
+    assert one(text.format("1"), None, chunk)["numbers_grounded"]
+    assert not one(text.format("2"), None, chunk)["numbers_grounded"]
+
+
 def test_prose_scale_words_and_percentages():
     fig = {"value": 391.0, "unit": "billions", "currency": "USD", "period": "FY2024",
            "concept": "Revenue"}  # fmt: skip

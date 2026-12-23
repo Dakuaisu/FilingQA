@@ -25,6 +25,7 @@ PERIOD = re.compile(
     r"|\b(?:first|second|third|fourth)\s+quarter\b",
     re.I,
 )
+POINTS = re.compile(r"[\s-]*percentage[\s-]+points?\b", re.I)
 COLUMN_SCALE = re.compile(r"\(\s*in\s+(?:thousands|millions|billions)\s*\)", re.I)
 CAPTION_SCALE = {"thousands": 3, "millions": 6, "billions": 9}
 
@@ -34,6 +35,7 @@ class Num:
     value: Decimal  # magnitude, base units (percent: the percentage itself)
     pct: bool
     printed: str
+    points: bool = False  # percentage points: a difference of two percentages
 
 
 @dataclass
@@ -93,7 +95,9 @@ def claim_numbers(text: str, figure: dict | None) -> list[Num]:
     """The claim's figures (text and figure object), each magnitude once."""
     out: list[Num] = []
     for m, v in _figures(text):
-        if m.group("pct"):
+        if POINTS.match(text, m.end()):
+            out.append(Num(v, True, m.group(0).strip(), points=True))
+        elif m.group("pct"):
             out.append(Num(v, True, m.group(0).strip()))
         else:
             sw = m.group("scale")
@@ -127,7 +131,7 @@ def grounded_in(n: Num, chunks: dict[str, ChunkNumbers]) -> list[str]:
     hits = []
     for cid, c in chunks.items():
         if n.pct:
-            ok = n.value in c.pct
+            ok = n.value in c.pct or (n.points and n.value in c.raw)
         else:
             ok = n.value in c.scaled or n.value in c.raw or (n.value == 0 and c.zero_span)
         if ok:
@@ -196,6 +200,9 @@ def _decimals(printed: str) -> int:
 def derived(n: Num, others: list[Num]) -> bool:
     """n is |a - b| or the percent change between a and b, for two of `others`
     (the answer's other grounded figures), at n's printed precision."""
+    if n.points:
+        rates = [o.value for o in others if o.pct and not o.points]
+        return any(abs(a - b) == n.value for i, a in enumerate(rates) for b in rates[i + 1 :])
     amounts = [o.value for o in others if not o.pct]
     q = Decimal(1).scaleb(-_decimals(n.printed))
     for i, a in enumerate(amounts):
