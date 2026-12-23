@@ -3847,3 +3847,28 @@ answers. No reroll.
 **Check before keeping 1, written before any end-to-end run:** one held-out run on the
 commit that adds this entry must have over-abstention no higher than 3/48 (the worst
 treatment run on 2026-12-23) and 0/10 false answers. No reroll.
+
+## 2026-12-24 — XBRL checks on annotated line items, and stricter answers
+
+- Decided by: owner delegated ("keep going")
+- Findings: F-152, F-153
+
+1. **XBRL check (F-152).** The check needed an exact concept name, so "Total assets
+   (period-end)" was skipped and a segment total of $1,446,231 million passed as
+   JPMorgan's total assets. Neutral notes (period-end, reported, consolidated, total) and
+   a few missing synonyms now match; segment, managed-basis, average and non-GAAP names
+   still do not. Rechecking eight saved runs confirms 103 more figures and finds six
+   contradictions, none on a correct answer.
+2. **Generator prompt (F-153).** Use the line item the question names and the
+   whole-company total; state a difference once, with both periods; add no remarks; and
+   correct a false premise instead of abstaining.
+
+Both were developed on a 71-item subset of `golden_v1`: the 38 answerable items that were
+partial, abstained or scored 3 or less in `cdcc98ff4291`, 25 other answerable items and 8
+unanswerable ones. Two development runs were made there. Full passes among the 38 went
+from 9 to 31, and all 25 others still pass. Choosing the failures inflates that gain, since
+some would recover by chance.
+
+**Check, written before any held-out run:** one run on `heldout_v1_1` at the commit that
+adds this entry must have at most 3 of 48 answerable abstentions, no false answers in 10,
+and faithfulness (pre) of at least 0.94. No reroll. If it fails, change 2 is reverted.
