@@ -42,6 +42,7 @@ class Context:
             self.reranker = load_reranker(self.rrcfg)
         if pipeline == "config_4_routed":
             from api.query.router import PERIOD_ENDS_SQL, TABLE_TITLES_SQL, statement_chunks
+            from api.query.table_periods import carried_periods
 
             self.router = router()
             self.companies = yaml.safe_load(TEMPLATES.read_text(encoding="utf-8"))["company_names"]
@@ -51,6 +52,8 @@ class Context:
             self.period_ends = conn.execute(PERIOD_ENDS_SQL).fetchall()
             self.statements = statement_chunks(conn.execute(TABLE_TITLES_SQL).fetchall())
             self.passages = load_passages(conn, self.rcfg["sparse"])
+            tables = "SELECT chunk_id, text FROM chunks WHERE text LIKE '%[Table%'"
+            self.table_periods = carried_periods(conn.execute(tables).fetchall())
             synonyms = REPO_ROOT / verification()["concept_synonyms"]
             line_items = yaml.safe_load(synonyms.read_text(encoding="utf-8"))
             self.line_items = [p for phrases in line_items.values() for p in phrases]
@@ -67,9 +70,12 @@ class Context:
             self.gate = Gate(conn, names, nli)
 
 
-def texts_for(conn, ids: list[str]) -> dict[str, str]:
+def texts_for(conn, ids: list[str], periods: dict[str, str] | None = None) -> dict[str, str]:
+    """Chunk texts, with the period restored on pieces of a split table (F-154)."""
+    from api.query.table_periods import with_period
+
     rows = conn.execute("SELECT chunk_id, text FROM chunks WHERE chunk_id = ANY(%s)", (ids,))
-    return dict(rows.fetchall())
+    return {cid: with_period(t, (periods or {}).get(cid)) for cid, t in rows.fetchall()}
 
 
 def usage_of(a) -> dict:
@@ -234,7 +240,7 @@ def answer_question(
         retrieve_seconds = time.monotonic() - t_retrieve
         with tracing.span("rerank") as rk:
             head = fused[: rr["depth"]]
-            texts = texts_for(conn, head)
+            texts = texts_for(conn, head, ctx.table_periods)
             wanted = q if figure else wordings[-1]
             pairs = [(c, texts[c]) for c in head]
             ranked, secs = rerank_one(ctx.reranker, wanted, pairs)
@@ -263,7 +269,7 @@ def answer_question(
                 "backend": gen["backend"], "usage": None,
                 "latency_s": round(time.monotonic() - t0, 2),
                 "answered_at": datetime.now(UTC).isoformat(timespec="seconds")}  # fmt: skip
-    texts = texts_for(conn, post)
+    texts = texts_for(conn, post, ctx.table_periods)
     with tracing.span("generation", kind="generation") as gs:
         a = call_model([Retrieved(c, 0.0, texts[c]) for c in post], question, gen,
                        budget["tier"])  # fmt: skip

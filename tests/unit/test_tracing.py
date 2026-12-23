@@ -49,6 +49,7 @@ def make_ctx():
         rcfg={"metadata_filter": True, "filter_confidence_min": 0.6, "rrf_k": 60,
               "weights": {"dense": 1, "sparse": 1}, "dense_search": "exact",
               "statements": {"k": 10, "weight": 1}}, statements=set(), line_items=["inventories"],
+        table_periods={},
         passages=SimpleNamespace(search=lambda q, k, allowed=None: [CID]),
         rrcfg={"timeout_ms": 800, "score_floor": 0.3, "depth": 20},
         chunk_meta=[(CID, "AAPL", 2024, None, "10-K")],
@@ -65,7 +66,9 @@ def run(monkeypatch, backend: str, include: bool):
                       backend, structured=DOC)  # fmt: skip
 
     monkeypatch.setattr(pipeline, "call_model", fake_call)
-    monkeypatch.setattr(pipeline, "texts_for", lambda conn, ids: {c: CHUNK_TEXT for c in ids})
+    monkeypatch.setattr(
+        pipeline, "texts_for", lambda conn, ids, periods=None: {c: CHUNK_TEXT for c in ids}
+    )
     monkeypatch.setattr(retrieve_mod, "embed_question", lambda m, e, q: "[0]")
     monkeypatch.setattr(retrieve_mod, "dense_filtered_top_k", lambda conn, v, k, allowed: [CID])
     monkeypatch.setattr(rerank_mod, "rerank", lambda m, q, pairs: ([(CID, 0.9)], 0.1))
