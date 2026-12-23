@@ -272,7 +272,7 @@ baseline:
 # PRD Appendix A. Provider Anthropic (PRD 12's CI config carries only
 # ANTHROPIC_API_KEY). The baseline uses tier_small.
 generation:
-  tier_small: claude-haiku-4-5-20251001
+  tier_small: claude-haiku-5-5   # was claude-haiku-4-5-20251001 until 2026-12-23
   tier_large: claude-sonnet-5-5
   # No `temperature`: the Messages API at anthropic==1.11.0 takes no sampling
   # parameters, so Appendix A's 0.0 cannot be applied (F-60). A key here that
