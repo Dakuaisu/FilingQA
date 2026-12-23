@@ -38,8 +38,31 @@ def load_concepts(concepts_path, synonyms_path) -> dict[str, list[str]]:
     return out
 
 
+# Notes that do not change which figure is meant. A segment, basis or adjustment does
+# ("managed basis", "Non-GAAP", "CIB segment"), so any other note leaves no match.
+NEUTRAL_NOTE = re.compile(
+    r"period-end|ending balance|reported|as reported|consolidated|unaudited|total|gaap|"
+    r"total corporation|total company|cash flow statement|from cash flow statement|"
+    r"in millions|in millions usd")  # fmt: skip
+NOTE = re.compile(r"\(([^()]*)\)\s*$")
+EDGE = re.compile(r"^(?:period-end|consolidated|reported) | (?:ending balance|at end of period)$")
+
+
 def concept_tags(concept: str | None, phrases: dict[str, list[str]]) -> list[str]:
-    return phrases.get(norm(concept or ""), [])
+    """Tags for a line item named exactly, or named with a neutral note, or restated in
+    its own note: "Total shareholders' investment (total stockholders' equity)" (F-152)."""
+    name = norm(concept or "")
+    if name in phrases:
+        return phrases[name]
+    note = NOTE.search(name)
+    if note:
+        inner = note[1].strip()
+        if inner in phrases:
+            return phrases[inner]
+        if not NEUTRAL_NOTE.fullmatch(inner):
+            return []
+        name = name[: note.start()].strip()
+    return phrases.get(EDGE.sub("", name).strip(), [])
 
 
 def period_ends_for(period: str | None, ticker: str,

@@ -152,3 +152,25 @@ def test_loader_phrases_are_exactly_labels_and_written_synonyms():
     assert set(phrases) == expected
     derived_only = {norm(it["id"].replace("_", " ")) for it in items} - expected
     assert derived_only and not derived_only & set(phrases)
+
+
+def test_f152_line_items_with_neutral_notes_are_checked_and_others_are_not():
+    phrases = {
+        "total assets": ["A"],
+        "net interest income": ["N"],
+        "total stockholders equity": ["E"],
+        "cash and cash equivalents": ["C"],
+    }
+    for concept, tag in {
+        "Total assets (period-end)": ["A"],
+        "Total Assets": ["A"],
+        "Net interest income (reported)": ["N"],
+        "Net interest income (Total Corporation)": ["N"],
+        "Total shareholders' investment (total stockholders' equity)": ["E"],
+        "Cash and cash equivalents at end of period": ["C"],
+    }.items():
+        assert concept_tags(concept, phrases) == tag, concept
+    for concept in ("Net interest income (managed basis)", "Total assets - Canada", "Total equity",
+                    "Total assets (CIB segment)", "Average total assets", "Change in total assets",
+                    "Net interest income (FTE)", None):  # fmt: skip
+        assert concept_tags(concept, phrases) == [], concept
