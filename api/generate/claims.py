@@ -86,8 +86,8 @@ Rules:
 8. Never give investment advice, forecasts, or recommendations.
 
 Every claim that contains a number carries a `figure` object (value as printed in
-the chunk, unit scale, currency, fiscal period, and concept: the line item's name only,
-without notes); other claims set figure to null."""
+the chunk, unit scale, currency, fiscal period, and concept: the line item's name without
+notes, or "Change in" and the name for a difference); other claims set figure to null."""
 
 NUMBER = re.compile(r"\d")
 
