@@ -1,7 +1,7 @@
 {
  "source": "python -m scripts.xbrl_pool --write-fixture",
  "parser_version": "d58d26e08e5a",
- "chunker_version": "964f77f6f9cb",
+ "chunker_version": "9b2b7ee8d910",
  "rows": [
   {
    "fact_id": 482,

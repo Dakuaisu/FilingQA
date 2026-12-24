@@ -1,7 +1,7 @@
 {
  "source": "python -m scripts.seed_supply --write-fixture",
  "parser_version": "d58d26e08e5a",
- "chunker_version": "964f77f6f9cb",
+ "chunker_version": "9b2b7ee8d910",
  "chunks": [
   {
    "chunk_id": "0000019617-24-000326:1892.0:1892.0",

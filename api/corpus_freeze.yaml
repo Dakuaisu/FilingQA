@@ -1,12 +1,13 @@
-frozen_on: '2026-10-01'
+frozen_on: '2026-12-24'
 corpus_as_of: '2026-10-01'
 parser_version: d58d26e08e5a
-chunker_version: 964f77f6f9cb
-notes: 'PRD 4.4 corpus, frozen at the end of Phase 2 (F-42); not to be re-ingested (PRD 11.4). Comparability
+chunker_version: 9b2b7ee8d910
+notes: 'PRD 4.4 corpus, first frozen on 2026-10-01 (F-42); not to be re-ingested (PRD 11.4). The same
+  text was chunked again on 2026-12-24, to repeat table headings when a table is split (F-154). Comparability
   is judged on text_sha256 under parser_version; a raw-byte hash difference alone is logged, not a failure
   (F-43). Known residual: one content block dropped as navigation, TGT 10-K Item 15''s ''Notes to Consolidated
   Financial Statements'' list item (F-58); BAC 10-K Items 7 and 8 section titles end ''Table of Contents'',
-  and Item 7''s carries the ''Bank of America Corporation and Subsidiaries'' prefix, in 1,822 chunk context
+  and Item 7''s carries the ''Bank of America Corporation and Subsidiaries'' prefix, in 1,825 chunk context
   headers (F-71). Verify with python -m scripts.verify_freeze.'
 totals:
   listed: 96
@@ -658,17 +659,3 @@ filings:
   text_sha256: 5170453e9c73952638f4837e0fb6aab53fe2870ec3d7c2bb055bf837cea477fc
   parser_version: d58d26e08e5a
   status: parsed
-snapshot:
-  archive: corpus_snapshot.dump
-  sha256: 9a8a82719f6daddfc31b91608d6ac01746aa14082ca1c06f20a89904af528775
-  bytes: 104583437
-  tables:
-  - companies
-  - filings
-  - chunks
-  - xbrl_facts
-  - xbrl_spans
-  parser_version: d58d26e08e5a
-  chunker_version: 964f77f6f9cb
-  dumped_at: '2026-10-02T05:43:34+00:00'
-  hosted: null
