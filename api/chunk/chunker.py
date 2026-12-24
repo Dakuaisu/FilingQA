@@ -3,11 +3,12 @@
 Rules, in PRD priority order, and how each is held:
 
 1. A table is never split -- unless it alone exceeds the budget, and then only
-   by row groups, each part repeating the context line and column labels.
+   by row groups, each part repeating the context line, the column labels and any
+   heading the table restated above the part's first row (F-154).
 2. A chunk never crosses a section boundary: chunks are built per Item.
 3. Every chunk starts with a context header naming company, form, fiscal label
    and Item.
-4. Prose is packed to the target size with overlap at paragraph boundaries;
+4. Prose is packed to its own target size with overlap at paragraph boundaries;
    a paragraph larger than the budget is split at sentence boundaries.
 5. Tables get their own chunks and are never merged with prose. A prose run also
    ends at every data table, so no prose chunk's offsets span a table.
@@ -34,6 +35,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from api.chunk.context import DocumentMeta, chunk_header, table_lines
+from api.chunk.headings import carried_rows, heading_blocks
 from api.parse.ixbrl import Block, ExtractedDocument
 from api.parse.sections import Section
 from api.parse.tables import Table
@@ -76,6 +78,8 @@ class ChunkStats:
     furniture_dropped: int = 0
     layout_as_prose: int = 0
     tables_split: int = 0
+    headings_carried: int = 0  # table parts that repeat a restated heading (F-154)
+    headings_too_long: int = 0  # parts where that heading left no room for a row
     over_max_seq_length: int = 0
     headerless_tables: int = 0
     paragraphs_split: int = 0
@@ -176,7 +180,8 @@ def chunk_document(
     seq = sequence_length or count_tokens
     special = seq("") - count_tokens("")
     target = config["target_tokens"] - special
-    overlap = int(target * config["overlap_pct"])
+    prose_target = config["prose_target_tokens"] - special
+    overlap = int(prose_target * config["overlap_pct"])
     stats = ChunkStats()
     table_at = {t.block.char_start: t for t in tables}
 
@@ -200,7 +205,7 @@ def chunk_document(
         run: list[_Unit] = []
 
         # The budget covers the whole embedded text, header included.
-        budget = target - count_tokens(header)
+        budget = prose_target - count_tokens(header)
 
         for i in range(section.block_start, section.block_end):
             block = doc.blocks[i]
@@ -413,14 +418,16 @@ def _table_chunks(
         stats.headerless_tables += 1
     rows = list(range(len(table.body)))
     raw = "\n".join(table_lines(table, meta, section, table.body))
-    groups = [rows]
+    groups: list[tuple[list[int], list[int]]] = [([], rows)]
     if count_tokens(f"{header}\n{raw}") > target and len(rows) > 1:
         stats.tables_split += 1
-        groups = _row_groups(table, header, meta, section, count_tokens, target)
+        groups = _row_groups(table, header, meta, section, count_tokens, target, stats)
 
     chunks = []
-    for n, group in enumerate(groups):
-        raw = "\n".join(table_lines(table, meta, section, [table.body[i] for i in group]))
+    for n, (carried, group) in enumerate(groups):
+        raw = "\n".join(
+            table_lines(table, meta, section, [table.body[i] for i in [*carried, *group]])
+        )
         # A part covers only its own rows, so an iXBRL span resolves to exactly
         # one part. The first part also covers the header rows and the last runs
         # to the table's end, so the parts tile the table with no gaps.
@@ -449,21 +456,30 @@ def _row_groups(
     section: Section,
     count_tokens: CountTokens,
     target: int,
-) -> list[list[int]]:
-    """Split body rows so each part, header, context line and labels included,
-    fits the target. Returns row indices into `table.body`."""
-    groups: list[list[int]] = []
+    stats: ChunkStats,
+) -> list[tuple[list[int], list[int]]]:
+    """Split body rows so each part, header, context line, labels and carried heading
+    included, fits the target. Returns (carried, own) row indices into `table.body`."""
+
+    def fits(rows: list[int]) -> bool:
+        lines = table_lines(table, meta, section, [table.body[r] for r in rows])
+        return count_tokens(header + "\n" + "\n".join(lines)) <= target
+
+    blocks = heading_blocks(table.body, meta.period_end.year + 1)
+    groups: list[tuple[list[int], list[int]]] = []
+    carried: list[int] = []
     current: list[int] = []
     for i in range(len(table.body)):
-        candidate = [*current, i]
-        lines = table_lines(table, meta, section, [table.body[r] for r in candidate])
-        if current and count_tokens(header + "\n" + "\n".join(lines)) > target:
-            groups.append(current)
-            current = [i]
-        else:
-            current = candidate
+        if current and not fits([*carried, *current, i]):
+            groups.append((carried, current))
+            carried, current = carried_rows(table.body, blocks, i), []
+            if carried and not fits([*carried, i]):
+                stats.headings_too_long += 1
+                carried = []
+            stats.headings_carried += bool(carried)
+        current.append(i)
     if current:
-        groups.append(current)
+        groups.append((carried, current))
     return groups
 
 
