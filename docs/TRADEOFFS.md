@@ -3895,3 +3895,28 @@ A development run on all 60 unanswerable items and 24 weak ones gave no false an
 paragraph, with the same rule (at most 3 of 48, none of 10, faithfulness at least 0.94), and
 one full run with no more than 1 false answer in 60. No reroll. `heldout_v1_1` has now been
 run many times during development, so it is a regression check rather than fresh evidence.
+
+**Outcome of the second version, and a third.** `0edf3d5dc30a` met the rule: 1 of 48
+abstentions, 0 of 10 false answers, faithfulness 0.993. The gate run on the same commit,
+`b174c78bd96e`, **failed**: XBRL contradictions were 0.048 (limit 0.03), and abstentions rose
+to 4 of 51. Three correct answers had been withheld by two faults in the changes above:
+
+- the prompt asked for the line item's name "without notes", so a difference was labelled
+  with its line item alone and compared with the level (an $854 million rise in inventory
+  against $12,740 million of inventory);
+- "Net derivative assets (liabilities)" was read as a restatement of total liabilities.
+
+The full run on that commit was stopped at 104 of 392 items, after its partial answers were
+read to find the cause. It is not used for any result.
+
+Now a figure is not compared with the level when its period names two dates or when it equals
+the difference of two facts in the cited filings, a one-word note is a sign convention, and
+differences are labelled "Change in". Counts spelled out from three to twenty in both the
+claim and the cited chunk are grounded (F-33). Re-verifying 15 saved Haiku 5.5 runs (2,658
+figure claims) leaves 8 contradictions: 6 on answers that were wrong, 1 on a true figure for
+a different measure (Apple's repurchases against cash paid for them), and 1 false alarm
+(Costco's net sales against its total revenue, from an older synonym).
+
+**Check, written before the runs:** at the commit that adds this paragraph, one held-out run
+under the same rule, one fast run with no failing gate row, and one full run with no more
+than 1 false answer in 60. No reroll.
