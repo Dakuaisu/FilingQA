@@ -4036,3 +4036,9 @@ Each step runs only if the one before it holds. If any condition fails, `main` a
 stay as they are. No rerolls: a run that stops is resumed under the same ID, and every run is
 recorded whatever it shows. Reranker timeouts depend on how busy the machine is, so the runs
 alternate and their timeout counts are reported.
+
+**Added on 2026-12-25, still before any of these runs.** Each run waits until the Mac's
+one-minute load has stayed below its 10 cores for five minutes, but for at most three hours,
+and then starts either way. Earlier runs of about 60 items had between 0 and 47 reranker
+timeouts, depending on how busy the machine was. The load at each start is reported with the
+timeouts. The conditions above do not change.
