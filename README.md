@@ -84,22 +84,24 @@ Generation temperature was not pinned (F-60). No per-query price is available (F
 
 ### Haiku 5.5 — current results
 
-Full `golden_v1` run `cdcc98ff4291` (392 items, clean commit `1284271`). Served
+Full `golden_v1` run `7f1687f4d53a` (392 items, clean commit `03e38de`). Served
 generation models: `claude-haiku-5-5` and `claude-sonnet-5-5`. Per-source tables and
-caveats are in [RESULTS](docs/RESULTS.md#haiku-55-with-paragraph-search-and-the-first-passing-gate-2026-12-23).
+caveats are in [RESULTS](docs/RESULTS.md#haiku-55-with-stricter-answers-and-restored-table-periods-2026-12-24).
 
-- **Full run, aggregate:** answer correctness 0.973 over 324 judged answers,
-  Sufficiency@10 0.937, faithfulness (pre) 0.959, over-abstention 0.024, and none of 60
+- **Full run, aggregate:** answer correctness 0.980 over 327 judged answers,
+  Sufficiency@10 0.934, faithfulness (pre) 0.994, over-abstention 0.015, and none of 60
   unanswerable questions answered. The first Haiku 5.5 run, `89e7ef633136`, had 0.900,
   0.741, 0.886, 0.274 and two false answers.
 - **`golden_v1` was used to find the fixes, so treat those as in-sample.** On the
-  held-out set (`dffade66eb9f`, 58 questions) 2 of 48 answerable questions abstained,
-  against 6 and 7 before the fixes, with no false answers. The reranker mostly timed out
-  in that run.
-- **The fast gate passes:** `700a568f4cc8`, 21 of 21 rows. See
+  held-out set (`4e27318011f2`, 58 questions) 1 of 48 answerable questions abstained,
+  against 6 and 7 before the fixes, with no false answers. That set has been reused during
+  development, so it checks for regressions; new questions would be better evidence.
+- **The fast gate passes:** `bf80ca16a4ac`, 21 of 21 rows. See
   [where the gate stands](#where-the-gate-stands).
-- **Natural phrasing is still the weak spot:** 23 of 30 such questions have their
-  evidence in the top 10, against 95% of generated ones.
+- **Natural phrasing is still the weak spot in retrieval:** 24 of 30 such questions have
+  their evidence in the top 10, against 94% of generated ones.
+- The reranker timed out on 134 of 392 items because the machine was busy, so the results
+  are hardware-dependent.
 - Not a controlled comparison with Haiku 4.5: the pipeline changed as well as the model.
   Generation temperature was not pinned (F-60). Cost is about $0.009 per question,
   estimated from API list prices, not billed (F-134).
@@ -166,11 +168,11 @@ Natural-phrasing abstentions fell from **19/30 to 9/30**, and aggregate over-abs
 
 ### Where the gate stands
 
-- **The gate passes: 21 of 21 rows.** Fast run `700a568f4cc8` against the Haiku 5.5
-  baseline [`b07fe866c286`](eval/baselines/main_fast_haiku55.json). The baseline is a run
-  of the same system, so the comparison rows show repeatability, not improvement. The
-  reranker timed out on 47 of the 60 items because the machine was overloaded
-  ([RESULTS](docs/RESULTS.md#haiku-55-with-paragraph-search-and-the-first-passing-gate-2026-12-23)).
+- **The gate passes: 21 of 21 rows.** Fast run `bf80ca16a4ac` against the Haiku 5.5
+  baseline [`b07fe866c286`](eval/baselines/main_fast_haiku55.json), an earlier version of
+  the same system. It has also caught a real fault: `b174c78bd96e` failed it on XBRL
+  contradictions, because a change to the verifier was withholding correct answers
+  ([RESULTS](docs/RESULTS.md#haiku-55-with-stricter-answers-and-restored-table-periods-2026-12-24)).
   This is a local result, not a CI pass.
 - The Haiku 4.5 baseline [`e3e380984bad`](eval/baselines/main_fast.json) is kept for
   history. Compared with itself it has 16 pass, 3 fail and 2 pending

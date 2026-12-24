@@ -3920,3 +3920,7 @@ a different measure (Apple's repurchases against cash paid for them), and 1 fals
 **Check, written before the runs:** at the commit that adds this paragraph, one held-out run
 under the same rule, one fast run with no failing gate row, and one full run with no more
 than 1 false answer in 60. No reroll.
+
+**Outcome of the third version: all three conditions hold, so the changes stay.** Held-out
+`4e27318011f2`: 1 of 48 abstentions, 0 of 10 false answers, faithfulness 0.986. Fast run
+`bf80ca16a4ac`: 21 pass, 0 fail. Full run `7f1687f4d53a`: 0 of 60 false answers.

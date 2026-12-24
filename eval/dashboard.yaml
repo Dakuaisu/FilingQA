@@ -6,7 +6,7 @@ current_retrieval_run: 7fa009acac95
 
 # The gated eval run behind the dashboard gate table (README "Where the gate
 # stands"). Named, not inferred: a checkout does not preserve file mtimes.
-current_gated_run: 700a568f4cc8
+current_gated_run: bf80ca16a4ac
 
 # What waits on the owner, with its finding ids (README "What waits on the owner").
 owner_blocked:

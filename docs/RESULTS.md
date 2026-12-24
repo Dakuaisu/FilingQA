@@ -814,6 +814,68 @@ no per-query price is available (F-134).
 | R-669 | aggregate natural_phrasing_gap, regression gate | `pending: hand-written natural-phrasing items (F-103)` | real | `eval/baselines/main_fast.json` | `e829152` |
 | R-670 | aggregate cost_per_query, regression gate | `pending: cost n/a (no per-query price)` | real | `eval/baselines/main_fast.json` | `e829152` |
 
+## Haiku 5.5 with stricter answers and restored table periods (2026-12-24)
+
+Clean commit `03e38de`. Adds F-152 (XBRL check on annotated line items), F-153 (generator
+rules), F-154 (periods on split tables) and part of F-33 to the system in the next section.
+Reasons, rules and outcomes are in TRADEOFFS, 2026-12-24.
+
+### Full run `7f1687f4d53a` (392 items)
+
+Correctness was judged on 327 of 327 eligible answers. The last column is the previous
+version. The reranker timed out on 134 of 392 items because the machine was busy, against 1
+in the previous run, so the two runs differ in more than the code.
+
+| Metric | xbrl_auto | llm_seeded | handwritten | aggregate | aggregate, `cdcc98ff4291` |
+|---|---|---|---|---|---|
+| Sufficiency@10 | 0.945 | 0.944 | 0.883 | 0.934 | 0.937 |
+| Faithfulness (pre) | 0.993 | 0.993 | 0.995 | 0.994 | 0.959 |
+| Claim retention | 0.993 | 0.993 | 0.995 | 0.994 | 0.959 |
+| Citation coverage | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+| Answer correctness | 0.984 | 0.975 | 0.972 | 0.980 | 0.973 |
+| False-answer rate | N/A | N/A | 0.000 | 0.000 | 0.000 |
+| Over-abstention rate | 0.015 | 0.000 | 0.033 | 0.015 | 0.024 |
+| XBRL contradiction rate | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 |
+
+Of 332 answerable questions, 324 passed in full (303 before), 3 passed in part (21 before)
+and 5 abstained (8 before). 60 of 60 unanswerable questions abstained. Estimated cost is
+$0.0089 per question.
+
+- **The clear gain is in complete answers.** Partial answers mostly came from remarks and
+  from differences stated without their periods; the new prompt rules target both.
+- **Retrieval did not change.** Sufficiency@10 is level, and natural phrasing is 24 of 30
+  (23 before).
+- **`golden_v1` is in-sample:** the changes were developed on its weakest items.
+- Ten answers scored 3 or less (13 before). Two of them, `seed_0008` and `seed_0041`, are
+  correct and the answer key is wrong (F-155). The key is frozen, so the scores stand.
+- `xbrl_0023` got worse: it gives the total allowance for credit losses instead of the
+  allowance on loans.
+
+### Held-out runs and gate
+
+| Run | Commit | Set | Answerable abstained | False answers | Faithfulness | Rerank timeouts |
+|---|---|---|---|---|---|---|
+| `c572285d9315` | `32c7f5a` | held-out | 0/48 | 0/10 | 0.985 | 0/58 |
+| `0edf3d5dc30a` | `89f3230` | held-out | 1/48 | 0/10 | 0.993 | 35/58 |
+| `4e27318011f2` | `03e38de` | held-out | 1/48 | 0/10 | 0.986 | 30/58 |
+
+Each met the rule written before it (at most 3, none, and at least 0.94). The held-out set
+has been run many times during development, so it now shows the absence of a regression
+rather than fresh evidence.
+
+- **Gate at `03e38de`: 21 pass, 0 fail.** `bf80ca16a4ac` against the unchanged baseline
+  `main_fast_haiku55.json`. The baseline is now an earlier version, so the comparison rows
+  measure change: faithfulness 0.952 to 1.000, correctness level at 0.980.
+- **The gate failed once on the way.** `b174c78bd96e` at `89f3230` had 19 pass and 2 fail:
+  XBRL contradictions of 0.048 aggregate and 0.067 handwritten, against 0.03. The verifier
+  was withholding three correct answers. The cause and fix are in TRADEOFFS.
+- **An earlier version gave a false answer.** `d095b9dee1a8`, a full run at `32c7f5a`,
+  answered one of 60 unanswerable questions (`hw_unanswerable_0005`), with correctness 0.981
+  and faithfulness 0.987. `5c0785621f93` is its fast run, which passed the gate.
+- A full run at `89f3230` was stopped at 104 items after the gate failure, and four
+  development runs were made on chosen subsets. Their files are local only, and no result
+  above uses them.
+
 ## Haiku 5.5 with paragraph search, and the first passing gate (2026-12-23)
 
 Clean commit `1284271`. Adds F-151 (paragraph search for descriptive questions) and
