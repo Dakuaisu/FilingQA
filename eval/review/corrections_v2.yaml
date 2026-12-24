@@ -1,0 +1,29 @@
+# golden_v1 answers that the filings contradict (F-155), applied by scripts/golden_v2.py.
+# Each was checked against the filing's own XBRL tags. No person has reviewed the corrected
+# answers, so golden_v2 sets `reviewed_by_human` to false on these items.
+corrections:
+- item_id: seed_0008
+  was: "$(3,860)"
+  reference_answer: "$(3,424)"
+  gold_evidence_sets:
+  - ["0000070858-25-000200:750.1:750.1"]
+  reason: >-
+    The question asks for March 31, 2025. $(3,860) million is the December 31, 2024 total: the
+    table was split and its second part showed that figure under the March heading (F-154).
+  checked_against: >-
+    us-gaap:DebtSecuritiesAvailableForSaleUnrealizedLossPositionAccumulatedLoss is 3,424 million
+    at 2025-03-31 and 3,860 million at 2024-12-31.
+- item_id: seed_0041
+  was: "92,167"
+  reference_answer: "89,986"
+  gold_evidence_sets:
+  - ["0000034088-25-000042:40.0:40.0"]
+  - ["0000034088-25-000042:147.0:147.0"]
+  - ["0000034088-25-000042:148.0:148.0"]
+  reason: >-
+    The question asks what was reported for the quarter ended June 30, 2024. $92,167 million is
+    pro forma, as if Pioneer had already been acquired. The income statement and two revenue
+    tables give $89,986 million.
+  checked_against: >-
+    us-gaap:Revenues is 89,986 million for 2024-04-01 to 2024-06-30; 92,167 million is tagged
+    us-gaap:BusinessAcquisitionsProFormaRevenue.

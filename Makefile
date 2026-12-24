@@ -61,7 +61,7 @@ eval:
 eval-fast:
 	rm -f build/eval_fast.json build/eval_fast.md
 	python -m scripts.verify_freeze $(VERIFY_FLAGS)
-	python -m scripts.eval_run --run --dataset eval/datasets/golden_v1.jsonl --subset eval/fast_subset_v2.yaml --report-out build/eval_fast.json
+	python -m scripts.eval_run --run --dataset eval/datasets/golden_v2.jsonl --subset eval/fast_subset_v2.yaml --report-out build/eval_fast.json
 	$(MAKE) eval-gate
 
 eval-gate:

@@ -9,7 +9,7 @@ python -m scripts.eval_run --rescore RUN_ID T   # derived report at nli_threshol
 python -m scripts.eval_run --reverify RUN_ID TAG  # model-free checks again: <id>.reverify-TAG.json
 python -m scripts.eval_run --smoke SEED        # pipeline check, 12 seeded items: <id>.smoke.json
 python -m scripts.eval_run --run --baseline-out eval/baselines/main.json
-python -m scripts.eval_run --run --dataset eval/datasets/golden_v1.jsonl \
+python -m scripts.eval_run --run --dataset eval/datasets/golden_v2.jsonl \
     --subset eval/fast_subset_v2.yaml --report-out build/eval_fast.json
 
 The pipeline is `eval_run.pipeline` (PRD 11.6 configs: config_1_dense,

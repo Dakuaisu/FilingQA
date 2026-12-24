@@ -3924,3 +3924,17 @@ than 1 false answer in 60. No reroll.
 **Outcome of the third version: all three conditions hold, so the changes stay.** Held-out
 `4e27318011f2`: 1 of 48 abstentions, 0 of 10 false answers, faithfulness 0.986. Fast run
 `bf80ca16a4ac`: 21 pass, 0 fail. Full run `7f1687f4d53a`: 0 of 60 false answers.
+
+## 2026-12-24 — golden_v2 corrects two answers (F-155)
+
+Two `golden_v1` answers contradict their filings. Editing the file would break the SHA-256
+that every published run pins, so the correction is a new version. `scripts/golden_v2.py`
+builds it from `golden_v1` and `eval/review/corrections_v2.yaml`, which gives the reason for
+each change and the XBRL tag it was checked against. The other 390 items are the same.
+
+- Both versions stay eligible for the gate. The 60-item fast subset contains neither
+  corrected item, so a gate run on `golden_v2` can still be compared with the baseline.
+- Scores on the full set are not quite comparable between versions: two items that no
+  correct answer could pass now can be passed.
+- The two new answers were checked against the filings by a model, not a person, so
+  `reviewed_by_human` is false on them.

@@ -1,0 +1,28 @@
+{
+  "dataset_version": "golden_v2",
+  "selection_rule": "Every golden_v1 item, with the listed answers corrected",
+  "corrected_items": [
+    "seed_0008",
+    "seed_0041"
+  ],
+  "input_sha256": {
+    "eval/datasets/golden_v1.jsonl": "7d17972fa7e54c6f9cba64e26c5d7c27d021b58ac3a6ec355d1342a5ba4ec74a",
+    "eval/review/corrections_v2.yaml": "0c9dd5ee991d3a16a086f86b93d8726f37a207f7d1b22196da22fba24d7106d3"
+  },
+  "sha256": "bc0bad97bde14ea4791b36554795f5b7d808b345d3852f9addf3d74567dcd8dd",
+  "item_count": 392,
+  "counts_by_source": {
+    "handwritten": 120,
+    "llm_seeded": 72,
+    "xbrl_auto": 200
+  },
+  "counts_by_type": {
+    "adversarial": 20,
+    "comparison": 60,
+    "natural_phrasing": 30,
+    "synthesis": 33,
+    "table": 39,
+    "unanswerable": 50,
+    "xbrl_numeric": 160
+  }
+}

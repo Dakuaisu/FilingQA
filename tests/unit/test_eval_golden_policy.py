@@ -45,7 +45,7 @@ def test_fast_target_verifies_freeze_before_golden_run():
     makefile = Path("Makefile").read_text()
     recipe = makefile.split("\neval-fast:\n", 1)[1].split("\neval-gate:", 1)[0]
     assert recipe.index("scripts.verify_freeze") < recipe.index("scripts.eval_run --run")
-    assert "--dataset eval/datasets/golden_v1.jsonl" in recipe
+    assert "--dataset eval/datasets/golden_v2.jsonl" in recipe
     assert "--subset eval/fast_subset_v2.yaml" in recipe
     assert recipe.index("rm -f build/eval_fast.json") < recipe.index("scripts.verify_freeze")
 

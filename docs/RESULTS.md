@@ -847,7 +847,8 @@ $0.0089 per question.
   (23 before).
 - **`golden_v1` is in-sample:** the changes were developed on its weakest items.
 - Ten answers scored 3 or less (13 before). Two of them, `seed_0008` and `seed_0041`, are
-  correct and the answer key is wrong (F-155). The key is frozen, so the scores stand.
+  correct and the answer key is wrong (F-155). The key is frozen, so the scores stand;
+  `golden_v2` corrects both answers.
 - `xbrl_0023` got worse: it gives the total allowance for credit losses instead of the
   allowance on loans.
 

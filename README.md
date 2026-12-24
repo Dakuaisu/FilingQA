@@ -109,7 +109,7 @@ caveats are in [RESULTS](docs/RESULTS.md#haiku-55-with-stricter-answers-and-rest
 ## Reproduce
 
 - To inspect the published numbers without running models, use the linked reports above.
-- To run the full frozen evaluation, first verify the corpus with `python -m scripts.verify_freeze` (`--snapshot` for a restored, verified snapshot), then run `python -m scripts.eval_run --run --dataset eval/datasets/golden_v1.jsonl`. This creates a new run; it does not reproduce the published run byte for byte.
+- To run the full frozen evaluation, first verify the corpus with `python -m scripts.verify_freeze` (`--snapshot` for a restored, verified snapshot), then run `python -m scripts.eval_run --run --dataset eval/datasets/golden_v2.jsonl`. This creates a new run; it does not reproduce the published run byte for byte. Published runs so far used `golden_v1`, which has two wrong answers (F-155).
 - `make eval` instead verifies the corpus and runs the default candidate datasets.
 - `make eval-fast` runs the committed 60-item frozen subset and then `make eval-gate`, which compares against the matching `eval/baselines/main_fast_haiku55.json` and fails on failed or pending metrics. The published full run is not that baseline.
 
@@ -123,10 +123,10 @@ write a baseline or replace any existing Haiku 4.5 report.
 ```bash
 (
   set -euo pipefail
-  dataset=eval/datasets/golden_v1.jsonl
+  dataset=eval/datasets/golden_v2.jsonl
   subset=eval/fast_subset_v2.yaml
   shasum -a 256 -c <<'SHA256'
-7d17972fa7e54c6f9cba64e26c5d7c27d021b58ac3a6ec355d1342a5ba4ec74a  eval/datasets/golden_v1.jsonl
+bc0bad97bde14ea4791b36554795f5b7d808b345d3852f9addf3d74567dcd8dd  eval/datasets/golden_v2.jsonl
 2afc47d430f1c32345c3a0fab6ac8b72ec44c7239c90a79505fad010676fc696  eval/fast_subset_v2.yaml
 SHA256
   python -m scripts.verify_freeze --snapshot
@@ -180,7 +180,8 @@ Natural-phrasing abstentions fell from **19/30 to 9/30**, and aggregate over-abs
 - Candidate worksheet review is complete. The frozen `golden_v1` dataset has
   **392 items** (`eval/datasets/golden_v1_manifest.json`). The `handwritten`
   slice contains model-drafted items, so the freeze does not resolve the
-  independent-authorship requirement (F-103).
+  independent-authorship requirement (F-103). `golden_v2` is the same set with two
+  wrong answers corrected (F-155), for new runs.
 - The separate `openai/gpt-6.2-sol` answer-correctness judge reached **Cohen's kappa of 0.818** against the
   owner labels (`eval/judge/verdicts_v1.jsonl`, `eval/judge/labels_v1.yaml`).
 - The [single-chunk support judge](docs/RESULTS.md#2026-11-26--owner-decision-single-chunk-prose-support-fallback)
