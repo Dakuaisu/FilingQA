@@ -30,7 +30,6 @@ _PERIOD = re.compile(
     re.I,
 )
 _NOT_MEANINGFUL = {"NM", "NA", "N/M", "N/A"}
-_LONGEST_CELL = 80  # a longer cell is a sentence that mentions a date, not a heading
 
 
 def _is_period(cell: str) -> bool:
@@ -61,11 +60,7 @@ def heading_blocks(body: list[list[str]], last_year: int) -> list[range]:
 
     def names_period(row: list[str]) -> bool:
         years = [int(y) for cell in row for y in _YEAR.findall(cell)]
-        return (
-            any(_is_period(c) for c in row if c)
-            and all(y <= last_year for y in years)
-            and max(len(c) for c in row) <= _LONGEST_CELL
-        )
+        return any(_is_period(c) for c in row if c) and all(y <= last_year for y in years)
 
     blocks: list[range] = []
     start = 0

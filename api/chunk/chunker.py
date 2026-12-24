@@ -8,7 +8,7 @@ Rules, in PRD priority order, and how each is held:
 2. A chunk never crosses a section boundary: chunks are built per Item.
 3. Every chunk starts with a context header naming company, form, fiscal label
    and Item.
-4. Prose is packed to its own target size with overlap at paragraph boundaries;
+4. Prose is packed to the target size with overlap at paragraph boundaries;
    a paragraph larger than the budget is split at sentence boundaries.
 5. Tables get their own chunks and are never merged with prose. A prose run also
    ends at every data table, so no prose chunk's offsets span a table.
@@ -79,7 +79,6 @@ class ChunkStats:
     layout_as_prose: int = 0
     tables_split: int = 0
     headings_carried: int = 0  # table parts that repeat a restated heading (F-154)
-    headings_too_long: int = 0  # parts where that heading left no room for a row
     over_max_seq_length: int = 0
     headerless_tables: int = 0
     paragraphs_split: int = 0
@@ -180,8 +179,7 @@ def chunk_document(
     seq = sequence_length or count_tokens
     special = seq("") - count_tokens("")
     target = config["target_tokens"] - special
-    prose_target = config["prose_target_tokens"] - special
-    overlap = int(prose_target * config["overlap_pct"])
+    overlap = int(target * config["overlap_pct"])
     stats = ChunkStats()
     table_at = {t.block.char_start: t for t in tables}
 
@@ -205,7 +203,7 @@ def chunk_document(
         run: list[_Unit] = []
 
         # The budget covers the whole embedded text, header included.
-        budget = prose_target - count_tokens(header)
+        budget = target - count_tokens(header)
 
         for i in range(section.block_start, section.block_end):
             block = doc.blocks[i]
@@ -473,9 +471,6 @@ def _row_groups(
         if current and not fits([*carried, *current, i]):
             groups.append((carried, current))
             carried, current = carried_rows(table.body, blocks, i), []
-            if carried and not fits([*carried, i]):
-                stats.headings_too_long += 1
-                carried = []
             stats.headings_carried += bool(carried)
         current.append(i)
     if current:

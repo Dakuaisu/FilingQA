@@ -193,8 +193,6 @@ chunking:
   # The floor of PRD 6.3's 500-800 range, inside the embedding model's limit
   # (F-53). Counts the whole embedded text, context header included.
   target_tokens: 500
-  # Prose has its own target, so its size can change without moving a table's rows.
-  prose_target_tokens: 500
   overlap_pct: 0.15
   # A non-data block whose digit-normalized text repeats this many times in one
   # filing, and does not end like a sentence, is page furniture (PRD 6.2 step 4).

@@ -45,6 +45,20 @@ def test_a_part_starting_inside_a_heading_carries_only_the_rows_above_it():
     assert carried_rows(body, heading_blocks(body, 2024), 2) == [1]
 
 
+def test_a_heading_may_hold_a_long_column_label():
+    # JPM's Level 3 tables: the period is the row label beside long column names.
+    body = [
+        ASSET,
+        ["Three months ended June 30, 2024 (in millions)", "Fair value at April 1, 2024",
+         "Change in unrealized (gains)/losses related to financial instruments held at "
+         "June 30, 2024"],
+        ["", "Purchases", "Sales"],
+        ASSET,
+        ASSET,
+    ]  # fmt: skip
+    assert carried_rows(body, heading_blocks(body, 2025), 4) == [1, 2]
+
+
 def test_rows_that_only_mention_a_date_or_a_future_year_are_not_headings():
     body = [
         ASSET,
