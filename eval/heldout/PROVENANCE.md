@@ -63,3 +63,9 @@ on the checker's word, so some may be missing.
 **Seal.** SHA-256 `ce916883e97f2a192ff7fa8ef48ee52df19aab7125a8536c389909b4ffe018d9` for
 `heldout_v2_source.jsonl` and `bf4cc6bd76bea40c5fb419f082c736def15c6026ceb916ccc2c419cdae005d68`
 for `review_v2.jsonl`.
+
+**Rendered file.** `heldout_v2.jsonl` is what `scripts/heldout_items.py` writes for the
+current corpus, SHA-256 `a1d4a20d42dbccf9bbd2c97e0fdf258d8b0c8a8b8d7ae6d97a3f0cca7b58a8ee`.
+The rebuilt chunks (F-154) give the same bytes, because none of the cited places is in a
+table part whose text they change. This set can therefore show whether the new chunks do
+harm, but not whether repeating the table headings helps.
