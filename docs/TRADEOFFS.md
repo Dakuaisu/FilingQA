@@ -3968,3 +3968,71 @@ each change and the XBRL tag it was checked against. The other 390 items are the
   correct answer could pass now can be passed.
 - The two new answers were checked against the filings by a model, not a person, so
   `reviewed_by_human` is false on them.
+
+## 2026-12-24 — New chunks: outcome, and the rule for adopting them (F-154)
+
+**Prose stays at 500 tokens.** No smaller size met the rule. Of the 97 items with prose
+evidence, all of it reached the generator for:
+
+| Prose target | All items, of 97 | Natural phrasing, of 51 |
+|---|---|---|
+| 500 | 91 | 46 |
+| 350 | 87 | 43 |
+| 250 | 88 | 45 |
+| 150 | 88 | 45 |
+
+So the expectation that smaller chunks would help natural phrasing was wrong. Every size
+gives the generator up to 15 chunks, so a smaller size also gives it less text (a median of
+5,378 tokens at 500 and 2,048 at 150). Giving it more of the smaller chunks was not tried.
+Items with table evidence were not replayed at the smaller sizes, because none met the first
+condition. Per-item results are in `eval/runs/chunk-replay-9b2b7ee8d910.json`.
+
+**Table headings.** The first version skipped a heading with any cell over 80 characters,
+which left out JPMorgan's Level 3 tables. Without that limit, 786 parts repeat a heading. The
+check is each figure's own period, from its XBRL tag:
+
+- 10,939 figures were in a part that does not print their period although another part of the
+  table does. With the new chunks it is 1,295 (`scripts/check_table_periods.py`). The note
+  added when the text is read brings the current chunks to 3,525. Most of the 1,295 are in
+  equity statements, which date their figures in balance rows rather than headings. Another
+  10,351 figures are in tables that never print their period, on both corpora.
+- A repeated heading could also be the wrong one. In a one-off check of the 15,882 tagged
+  figures directly below a repeated heading that names a year, 15,000 have that period and
+  873 are its opening balance. Of the other nine, six are Bank of America totals tagged with
+  a different year from the rest of their column, and three are in Exxon Mobil footnotes.
+- No prose chunk changed and no printed table row is missing. 18 parts still open below
+  column labels that were restated without a date; those labels are not repeated.
+
+**Retrieval is almost level.** The evidence reaches the generator for 364 of the 380
+answerable `golden_v1` and `heldout_v1_1` items, against 365 with the current chunks. The one
+lost is `ho_bj_02`, whose evidence fell from 14th to 20th in the retrieved list.
+
+**The rule for adopting the new chunks, written before any run on `heldout_v2`.** The case
+for them is the period check above. None of the evidence in `heldout_v2` is in a table part
+whose text changed, so that set can show harm but not the benefit. The runs below only check
+that nothing gets worse.
+
+1. *New questions.* Four runs on `eval/heldout/heldout_v2.jsonl` (SHA-256
+   `a1d4a20d42dbccf9bbd2c97e0fdf258d8b0c8a8b8d7ae6d97a3f0cca7b58a8ee`; 39 answerable, 10 to
+   decline), in the order current, new, current, new. Current is `main` at `cfc3bbe` on the
+   present corpus. New is the commit on `chunks-v2` that adds this rule, on the new corpus.
+   Models and settings are the same. An answer is correct when the question is answered and
+   the judge scores it 4 or 5. Over its two runs, the new corpus must:
+   - have at most 3 fewer correct answers than the current one, out of 78. About 3% of
+     answerable items changed between the last two full runs, and at that rate chance alone
+     rarely gives a larger difference;
+   - give at most 1 false answer in 20, since 2 would exceed the gate's limit of 0.07;
+   - average no more than 0.02 below the current one on faithfulness (pre), the gate's own
+     tolerance.
+2. *Gate.* Two fast runs on `golden_v2` with the new corpus. The gate refuses to compare runs
+   on different corpora, so the first run is compared with the present baseline,
+   `b07fe866c286`, outside the gate but with its limits and tolerances. If it holds, it
+   becomes the baseline for the new corpus, and the second run must pass the gate against it.
+3. *Full set.* One run on `golden_v2` with at most 1 false answer in 60, and at least 310
+   correct among the 330 answerable items that `golden_v2` did not change. `7f1687f4d53a` had
+   317, and a difference of 7 is about what chance allows.
+
+Each step runs only if the one before it holds. If any condition fails, `main` and its corpus
+stay as they are. No rerolls: a run that stops is resumed under the same ID, and every run is
+recorded whatever it shows. Reranker timeouts depend on how busy the machine is, so the runs
+alternate and their timeout counts are reported.
