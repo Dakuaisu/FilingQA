@@ -10,6 +10,7 @@ from api.verify.xbrl_check import (
     claim_kind,
     classify,
     concept_tags,
+    is_change,
     load_concepts,
     of_kind,
     period_ends_for,
@@ -171,7 +172,24 @@ def test_f152_line_items_with_neutral_notes_are_checked_and_others_are_not():
         "Cash and cash equivalents at end of period": ["C"],
     }.items():
         assert concept_tags(concept, phrases) == tag, concept
-    for concept in ("Net interest income (managed basis)", "Total assets - Canada", "Total equity",
-                    "Total assets (CIB segment)", "Average total assets", "Change in total assets",
-                    "Net interest income (FTE)", None):  # fmt: skip
+    for concept in (
+        "Net interest income (managed basis)",
+        "Total assets - Canada",
+        "Total equity",
+        "Total assets (CIB segment)",
+        "Average total assets",
+        "Change in total assets",
+        "Net interest income (FTE)",
+        "Net derivative assets (liabilities)",
+        None,
+    ):
         assert concept_tags(concept, phrases) == [], concept
+
+
+def test_a_change_between_periods_is_not_compared_with_the_level():
+    old, new = date(2024, 2, 3), date(2025, 2, 1)
+    facts = [("A", old, Decimal(11886)), ("A", new, Decimal(12740)), ("B", old, Decimal(500))]
+    assert is_change(Decimal(854), {"A"}, [new], facts, 0.5)  # the difference of two facts
+    assert is_change(Decimal(999), {"A"}, [old, new], facts, 0.5)  # its period names both dates
+    assert not is_change(Decimal(13500), {"A"}, [new], facts, 0.5)  # a wrong level
+    assert not is_change(Decimal(12240), {"A"}, [new], facts, 0.5)  # B is not cited

@@ -61,7 +61,8 @@ def concept_tags(concept: str | None, phrases: dict[str, list[str]]) -> list[str
     note = NOTE.search(name)
     if note:
         inner = note[1].strip()
-        if inner in phrases:
+        # One word is a sign convention, not a restatement: "derivative assets (liabilities)".
+        if " " in inner and inner in phrases:
             return phrases[inner]
         if not NEUTRAL_NOTE.fullmatch(inner):
             return []
@@ -177,6 +178,21 @@ def classify(magnitude: Decimal, cited: set[str], period_ends: list[date],
             "cited_facts": sorted({(f[0], f[1].isoformat(), str(f[2])) for f in in_cited}),
             "cited_values": sorted({str(f[2]) for f in in_cited}),
             "period_ok": False if wrong_period else None}  # fmt: skip
+
+
+def is_change(magnitude: Decimal, cited: set[str], period_ends: list[date],
+              facts: list[tuple[str, date, Decimal]], tol_pct: float) -> bool:  # fmt: skip
+    """The figure is a difference between periods, not a reported level (F-152): its
+    period names two dates, or two facts of the cited filings differ by it. Answers name
+    such a figure by its line item alone, so it must not be compared with the level."""
+    if len(period_ends) > 1:
+        return True
+    values = {(end, v) for a, end, v in facts if a in cited}
+    return any(
+        first[0] != second[0] and within(magnitude, first[1] - second[1], tol_pct)
+        for first in values
+        for second in values
+    )
 
 
 class XbrlIndex:

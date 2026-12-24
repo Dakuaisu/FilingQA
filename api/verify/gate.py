@@ -22,6 +22,7 @@ from api.verify.xbrl_check import (
     claim_kind,
     classify,
     concept_tags,
+    is_change,
     load_concepts,
     norm,
     of_kind,
@@ -94,6 +95,10 @@ class Gate:
         facts = of_kind(self.xbrl.facts(ticker, tags), kind, period)
         out = classify(Decimal(f.value), cited, ends, facts, self.tol,
                        printed_interval(claim["figure"]))  # fmt: skip
+        if out["status"] == "contradiction" and is_change(
+            Decimal(f.value), cited, ends, facts, self.tol
+        ):
+            return {**base, "status": "no_fact", "period_ok": None, "why": "change between periods"}
         return {**base, **out, "period_ends": [e.isoformat() for e in ends]}
 
     def figure_checks(
