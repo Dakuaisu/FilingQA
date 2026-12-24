@@ -3925,6 +3925,36 @@ than 1 false answer in 60. No reroll.
 `4e27318011f2`: 1 of 48 abstentions, 0 of 10 false answers, faithfulness 0.986. Fast run
 `bf80ca16a4ac`: 21 pass, 0 fail. Full run `7f1687f4d53a`: 0 of 60 false answers.
 
+## 2026-12-24 — New chunks: table headings and prose size (F-154)
+
+**Table headings.** Some tables print a second period part-way down, introduced by a row such
+as "December 31, 2024" or by a full set of new column labels. A split repeated only the first
+labels, so later parts showed figures under the wrong date. The chunker now repeats the last
+heading printed above a part (`api/chunk/headings.py`). On the 90 parsed filings, 616 parts
+gain a heading, every printed row is still present, and no prose chunk changes. This replaces
+the note added when the text is read, which covered 260 parts and only headings that are a
+single date.
+
+**Prose size: the rule, written before any size was measured.** A 500-token prose chunk
+covers several topics, which can hide the paragraph that answers a question. PRD 6.3 asks for
+500 to 800 tokens, but the embedding model reads at most 512, so only the bottom of that
+range was ever possible (F-53), and a smaller size would leave it.
+
+- Sizes: 500 (today), 350, 250 and 150 tokens, header included, each built in its own
+  database from the same filings.
+- Items: the `golden_v1` and `heldout_v1_1` items whose evidence is prose. Their evidence is
+  first turned from chunk IDs into quotes, so every size is scored on the same sentences.
+- Replay: the routed pipeline with the router answers saved in `7f1687f4d53a` and
+  `4e27318011f2`, without generation, and with the reranker's timeout off because a timeout
+  depends on how busy the machine is.
+- Measure: items whose whole evidence reaches the generator.
+- Choice: a smaller size needs at least 3 more items than 500. Among those that have it, the
+  highest count wins and a tie goes to the larger size. It must also lose no more than 2 of
+  the `golden_v1` items with table evidence, compared with 500.
+
+These items were used during development, so the choice is in-sample. `heldout_v2` is not
+used for it; it decides afterwards whether the new chunks replace the old ones.
+
 ## 2026-12-24 — golden_v2 corrects two answers (F-155)
 
 Two `golden_v1` answers contradict their filings. Editing the file would break the SHA-256
