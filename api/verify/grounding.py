@@ -10,7 +10,7 @@ figures (F-85). Exact Decimal equality throughout; no tolerance.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import ROUND_HALF_UP, Decimal
 
 from api.numbers import NumberFormatError, parse_number
@@ -25,6 +25,16 @@ PERIOD = re.compile(
     r"|\b(?:first|second|third|fourth)\s+quarter\b",
     re.I,
 )
+# "one" and "two" are left out: they are ordinary words and would match by chance (F-33).
+NUMBER_WORDS = {
+    "three": Decimal(3), "four": Decimal(4), "five": Decimal(5), "six": Decimal(6),
+    "seven": Decimal(7), "eight": Decimal(8), "nine": Decimal(9), "ten": Decimal(10),
+    "eleven": Decimal(11), "twelve": Decimal(12), "thirteen": Decimal(13),
+    "fourteen": Decimal(14), "fifteen": Decimal(15), "sixteen": Decimal(16),
+    "seventeen": Decimal(17), "eighteen": Decimal(18), "nineteen": Decimal(19),
+    "twenty": Decimal(20),
+}  # fmt: skip
+SPELLED = re.compile(rf"\b({'|'.join(NUMBER_WORDS)})\b", re.I)
 POINTS = re.compile(r"[\s-]*percentage[\s-]+points?\b", re.I)
 COLUMN_SCALE = re.compile(r"\(\s*in\s+(?:thousands|millions|billions)\s*\)", re.I)
 CAPTION_SCALE = {"thousands": 3, "millions": 6, "billions": 9}
@@ -36,6 +46,7 @@ class Num:
     pct: bool
     printed: str
     points: bool = False  # percentage points: a difference of two percentages
+    spelled: bool = False  # a count the claim writes as a word ("seven months")
 
 
 @dataclass
@@ -49,6 +60,7 @@ class ChunkNumbers:
     cents: set[Decimal] = field(default_factory=set)  # printed bare with exactly two decimals
     bare_decimals: set[Decimal] = field(default_factory=set)  # `unscaled`, with decimals
     column_scale: bool = False  # the scale heads some value columns and not others
+    words: set[Decimal] = field(default_factory=set)  # spelled out, three to twenty
 
 
 def _figures(text: str):
@@ -68,11 +80,19 @@ def scale_is_per_column(text: str) -> bool:
     return any(scaled) and not all(scaled)
 
 
+def spelled_numbers(text: str) -> set[Decimal]:
+    return {NUMBER_WORDS[w.lower()] for w in SPELLED.findall(text)}
+
+
 def chunk_numbers(text: str, zero_span: bool = False) -> ChunkNumbers:
     cap = CAPTION.search(text)
     scale = CAPTION_SCALE[cap.group(1).lower()] if cap else None
-    out = ChunkNumbers(except_per_share=bool(EXCEPT_PER_SHARE.search(text)), zero_span=zero_span,
-                       column_scale=scale_is_per_column(text))  # fmt: skip
+    out = ChunkNumbers(
+        except_per_share=bool(EXCEPT_PER_SHARE.search(text)),
+        zero_span=zero_span,
+        column_scale=scale_is_per_column(text),
+        words=spelled_numbers(text),
+    )
     for m, v in _figures(text):
         if m.group("pct"):
             out.pct.add(v)
@@ -105,7 +125,8 @@ def claim_numbers(text: str, figure: dict | None) -> list[Num]:
                            m.group(0).strip()))  # fmt: skip
     f = figure_value(figure)
     if f is not None:
-        out.append(f)
+        count = not f.pct and not figure.get("currency")
+        out.append(replace(f, spelled=count and f.value in spelled_numbers(text)))
     seen, uniq = set(), []
     for n in out:
         if (n.value, n.pct) not in seen:
@@ -134,6 +155,7 @@ def grounded_in(n: Num, chunks: dict[str, ChunkNumbers]) -> list[str]:
             ok = n.value in c.pct or (n.points and n.value in c.raw)
         else:
             ok = n.value in c.scaled or n.value in c.raw or (n.value == 0 and c.zero_span)
+            ok = ok or (n.spelled and n.value in c.words)
         if ok:
             hits.append(cid)
     return hits
@@ -173,6 +195,7 @@ def unit_ok(figure: dict | None, chunks: dict[str, ChunkNumbers], text: str) -> 
         return None
     ones = (figure.get("unit") or "").lower() == "ones"
     per_share = ones and is_per_share(figure, text)
+    spelled = not figure.get("currency") and f.value in spelled_numbers(text)
     for c in chunks.values():
         if f.pct:
             if f.value in c.pct:
@@ -180,7 +203,7 @@ def unit_ok(figure: dict | None, chunks: dict[str, ChunkNumbers], text: str) -> 
             continue
         # Many per-share rows sit under a bare "in millions" caption (F-90). Amounts in
         # millions are printed without cents, so a per-share value with cents is as printed.
-        as_is = (ones and f.value in c.unscaled) or (
+        as_is = (ones and (f.value in c.unscaled or (spelled and f.value in c.words))) or (
             per_share and (f.value in c.cents or (c.except_per_share and f.value in c.raw))
         )
         if f.value in c.scaled or (f.value == 0 and c.zero_span) or as_is:

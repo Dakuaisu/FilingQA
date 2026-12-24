@@ -133,6 +133,19 @@ def test_percentage_points_are_the_difference_of_two_grounded_percentages():
     assert not one(text.format("2"), None, chunk)["numbers_grounded"]
 
 
+def test_f33_counts_spelled_out_in_both_the_claim_and_the_chunk():
+    chunk = {"p": "Renewals seven to eighteen months prior to the reporting date."}
+    fig = {"value": 7, "unit": "ones", "currency": None, "period": "Q3 FY2026",
+           "concept": "Months before the reporting date"}  # fmt: skip
+    r = one("The window begins seven months before the date, in Q3 FY2026.", fig, chunk)
+    assert r["numbers_grounded"] and r["unit_ok"] is True
+    wrong = one("The window begins nine months before the date, in Q3 FY2026.", {**fig, "value": 9},
+                chunk)  # fmt: skip
+    assert not wrong["numbers_grounded"]
+    money = one("It cost seven dollars in Q3 FY2026.", {**fig, "currency": "USD"}, chunk)
+    assert not money["numbers_grounded"]
+
+
 def test_prose_scale_words_and_percentages():
     fig = {"value": 391.0, "unit": "billions", "currency": "USD", "period": "FY2024",
            "concept": "Revenue"}  # fmt: skip
